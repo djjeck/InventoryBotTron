@@ -34,6 +34,26 @@ module format.
 
 ## Development process
 
+### Read the shell's plugin guide first
+
+Before writing or changing a plugin (a module's, under `modules/`), read the shell's plugin guide,
+`vendor/MegaBotTron1999/docs/plugin-guide.md`: the rules in one page, each with its decision. It
+ships with the shell's 0.1.103, past this repository's pin (see "Layout"), so until the pin reaches
+it, read it at <https://github.com/djjeck/megabottron1999/blob/v0.1.103/docs/plugin-guide.md>. Then
+the shell's reference, in the submodule: `docs/bot-os.md` (the principles and decisions) and
+`docs/bot-os-api.md` (the plugin API). The guide's hard rules:
+
+- State derived from the event log is a fold kept in the store, caught up from its cursor
+  (`foldLog`, the shell's D224; a state plugin is one), never the log read again; bump its version
+  when `apply` changes meaning.
+- `ctx.events.read` without `since` is a one-time backfill at start, never in a read, an action, a
+  timer or an event's handler (the shell counts each one in Costs and warns: D225).
+- A read answers at once from memory; nothing slow runs on the main thread; long work is a job.
+- Reconcile by the log's cursor, never by a record's time; an event with `playback` is applied,
+  never acted on.
+
+### Working on main
+
 - Implementation is handled by the AI agent, which commits and pushes once the checks pass; the
   author follows the work and validates it live, rather than approving each commit.
 - Each completed sub-task is a self-contained, reviewable change, with tests and documentation
