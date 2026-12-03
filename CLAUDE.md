@@ -20,7 +20,7 @@ MegaBotTron1999 instance installs them as modules. See [README.md](README.md) fo
 - `modules/inventorybot/`: the MegaBotTron1999 module `inventorybot`, with the `inventorybot` parser
   plugin (below, "The inventorybot module").
 - `vendor/MegaBotTron1999`: MegaBotTron1999, a git submodule pinned to a tag, or to a commit past it
-  when the modules need a change not tagged yet (now `v0.1.70`), whose `packages/*` are workspaces,
+  when the modules need a change not tagged yet (now `v0.1.105`), whose `packages/*` are workspaces,
   so that the modules are written, type-checked and tested against the shell they run in (its
   `docs/bot-os-api.md` §7.5). Never edit it here: a change to the shell is made in its repository,
   and the pin is moved here (with `npm install` for the lockfile) in a commit of its own.
@@ -37,11 +37,10 @@ module format.
 ### Read the shell's plugin guide first
 
 Before writing or changing a plugin (a module's, under `modules/`), read the shell's plugin guide,
-`vendor/MegaBotTron1999/docs/plugin-guide.md`: the rules in one page, each with its decision. It
-ships with the shell's 0.1.103, past this repository's pin (see "Layout"), so until the pin reaches
-it, read it at <https://github.com/djjeck/megabottron1999/blob/v0.1.103/docs/plugin-guide.md>. Then
-the shell's reference, in the submodule: `docs/bot-os.md` (the principles and decisions) and
-`docs/bot-os-api.md` (the plugin API). The guide's hard rules:
+[`vendor/MegaBotTron1999/docs/plugin-guide.md`](vendor/MegaBotTron1999/docs/plugin-guide.md): the
+rules in one page, each with its decision. Then the shell's reference, in the submodule:
+`docs/bot-os.md` (the principles and decisions) and `docs/bot-os-api.md` (the plugin API). The
+guide's hard rules:
 
 - State derived from the event log is a fold kept in the store, caught up from its cursor
   (`foldLog`, the shell's D224; a state plugin is one), never the log read again; bump its version
@@ -49,6 +48,9 @@ the shell's reference, in the submodule: `docs/bot-os.md` (the principles and de
 - `ctx.events.read` without `since` is a one-time backfill at start, never in a read, an action, a
   timer or an event's handler (the shell counts each one in Costs and warns: D225).
 - A read answers at once from memory; nothing slow runs on the main thread; long work is a job.
+- A reader of another node asks once for the set, not once per item, and keeps what it derives until
+  that node says its state changed; a state query runs on the live state, cheap, and must not change
+  it (D227; the shell counts the calls in Costs: D228).
 - Reconcile by the log's cursor, never by a record's time; an event with `playback` is applied,
   never acted on.
 
@@ -290,12 +292,12 @@ recognises each), and the command answers built on it.
   sections it changed, as for any event), but tells it in no event of its own, neither a `gained`
   nor a `resolved`. A script that needs corrections listens to the parser's `inventorybot.resolved`.
 - **Its line in the owner's summary** (since 0.8.0, MegaBotTron1999's D92, `summaryLines`): beside
-  the state plugin's `N events applied`, `N items gained, M new` for the summary's window, `N` its
-  `gained` events published, `M` those with `qty` 1 (held for the first time), `, M new` left out at
-  0; none when it told no gain, so that a quiet window sends no summary. The plugin wraps the state
-  plugin's `create`, counting its `gained` events as its bus publishes them (a `Tally`, in memory
-  only) and joining its line to the state plugin's in one contribution, so that the node has one
-  section.
+  the state plugin's `N events applied` (activity, `debug` since the shell's D171),
+  `N items gained, M new` (`info`) for the summary's window, `N` its `gained` events published, `M`
+  those with `qty` 1 (held for the first time), `, M new` left out at 0; none when it told no gain,
+  so that a quiet window sends no summary. The plugin wraps the state plugin's `create`, counting
+  its `gained` events as its bus publishes them (a `Tally`, in memory only) and joining its line to
+  the state plugin's in one contribution, so that the node has one section.
 - **`inventorybot-state.gained`** (`src/gains.ts`, `gains(before, after, event)`):
   `{ item: string, sure: boolean, qty: number, exact: boolean }`, one per item the owner gained by
   an event, `qty` and `exact` the item's holding after it (`after.inventory.items[item]`; 0 and

@@ -28,7 +28,7 @@ describe('the inventorybot-state node', () => {
     expect(plugins).toEqual([inventorybotStatePlugin]);
     const m = parseManifest(inventorybotStatePlugin.manifest);
     expect(m.id).toBe('inventorybot-state');
-    expect(m.kinds).toEqual(['stats']);
+    expect(m.kinds).toEqual(['state']);
     expect(m.inputs).toMatchObject({
       events: { type: 'events', namespace: 'inventorybot' },
       // The parser a shell player's sends are handed to (MegaBotTron1999's D141).
@@ -259,22 +259,35 @@ describe('the inventorybot-state node', () => {
     const run = await bootState(dir);
     const lines = (since: number, until: number) =>
       run.core.summary({ since, until }).find((x) => x.node === 'inventorybot-state')?.lines;
+    // The state plugin's count is activity, `debug`; what the owner gained is news, `info`
+    // (MegaBotTron1999's D171).
+    const debug = (text: string) => ({ text, level: 'debug' });
+    const info = (text: string) => ({ text, level: 'info' });
     await run.owner('/inventario');
     await run.bot(`@${OWNER}, possiedi:\n- un sasso [C] x2`);
     // Applied, but nothing gained: the state plugin's line alone.
-    expect(lines(T0, T0 + 1)).toEqual(['1 event applied']);
+    expect(lines(T0, T0 + 1)).toEqual([debug('1 event applied')]);
     run.clock.advance(MIN);
     // A known item (3 now), a guess (new) and a gift (new); a played back gift, told to nobody.
     await run.bot(`@${OWNER}, ${S}un sasso [C]!`);
     await run.bot(`@${OWNER}, ${S2}${STECCO} [N]!`);
     await run.bot('[N] @lucia_b ti ha dato 1x una perla');
     await run.bot('[N] @lucia_b ti ha dato 1x una conchiglia', { playback: true });
-    expect(lines(T0 + MIN, T0 + 2 * MIN)).toEqual(['4 events applied', '3 items gained, 2 new']);
+    expect(lines(T0 + MIN, T0 + 2 * MIN)).toEqual([
+      debug('4 events applied'),
+      info('3 items gained, 2 new'),
+    ]);
     run.clock.advance(MIN);
     // None new: their count left out.
     await run.bot(`@${OWNER}, ${S}un sasso [C]!`);
-    expect(lines(T0 + 2 * MIN, T0 + 3 * MIN)).toEqual(['1 event applied', '1 item gained']);
-    expect(lines(T0, T0 + 3 * MIN)).toEqual(['6 events applied', '4 items gained, 2 new']);
+    expect(lines(T0 + 2 * MIN, T0 + 3 * MIN)).toEqual([
+      debug('1 event applied'),
+      info('1 item gained'),
+    ]);
+    expect(lines(T0, T0 + 3 * MIN)).toEqual([
+      debug('6 events applied'),
+      info('4 items gained, 2 new'),
+    ]);
     // A window where nothing happened: no section, so no summary.
     expect(run.core.summary({ since: T0 + 3 * MIN, until: T0 + 4 * MIN })).toEqual([]);
     await run.core.stop();
