@@ -7,6 +7,7 @@ import {
   parseManifest,
   VirtualClock,
 } from '@megabottron1999/core';
+import { HOLD_MS } from '@megabottron1999/turns/turn-parser.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -47,6 +48,9 @@ describe('the inventorybot parser', () => {
   it("reads the owner's drops in either chat, and the cooldown in private, with the rests", async () => {
     const p = await runParser();
     p.bot(`@${OWNER}, ${S}una perla [C]!`, { chat: DM });
+    // Answering no send, it is held a moment for one told late, then read (MegaBotTron1999's D248).
+    expect(p.events).toEqual([]);
+    p.holdOver();
     // Each with the wait it states, which a state's readiness reduces (MegaBotTron1999's D141).
     expect(p.events[0]?.['retryAt']).toBe(T0 + 15 * MIN);
     p.bot(`@${OWNER}, ${S}una chiave di ebano 🔑 [R] [usabile]!`);
@@ -55,6 +59,7 @@ describe('the inventorybot parser', () => {
     p.bot(COOLDOWN);
     p.kit.runUntil(T0 + MIN);
     p.bot(COOLDOWN, { chat: DM });
+    p.holdOver();
     expect(p.outcomes()).toEqual([
       {
         kind: 'gain',
@@ -90,6 +95,68 @@ describe('the inventorybot parser', () => {
       { kind: 'unknown', bot: 'InventoryBot', text: 'Qualcosa di nuovo' },
     ]);
     expect(p.drift()).toMatchObject({ unread: 1 });
+    // The answer to the send, as before MegaBotTron1999's D248.
+    expect(p.events[0]?.['answer']).toEqual({ length: 'Qualcosa di nuovo'.length });
+  });
+
+  it("pairs the owner's turn in a group with the drop that names them, and the readiness records it", async () => {
+    const p = await runParser(undefined, { state: true });
+    p.owner('/avventura', { chat: GROUP });
+    // Another player's drops come between, the same words: none of the owner's (twice, at once:
+    // each learned from and read once).
+    p.bot(`@lucia_b, ${S}una perla [C]!`);
+    p.bot(`@lucia_b, ${S}una perla [C]!`);
+    const drop = `@${OWNER}, ${S}una perla [C]!`;
+    p.bot(drop);
+    // The messages of a chat are read in order: the other player's once its hold is over.
+    p.holdOver();
+    expect(p.events).toMatchObject([
+      {
+        chat: GROUP,
+        outcome: { kind: 'gain', item: 'una perla' },
+        answer: { length: drop.length },
+      },
+    ]);
+    expect(p.replies.filter((e) => e.type === 'inventorybot.reply')).toEqual([]);
+    // It declares its pairing: the shell warns of none.
+    expect(p.lines.filter((l) => l.includes('declares no pairing'))).toEqual([]);
+    expect(
+      p.kit.core.controls.read('inventorybot-state', 'get', {
+        path: 'readiness.commands./avventura',
+      })
+    ).toEqual({
+      value: {
+        sent: { t: T0, byHand: true },
+        answer: { t: T0, length: drop.length },
+        readyAt: T0 + 15 * MIN,
+        why: 'its rest after a turn',
+      },
+    });
+  });
+
+  it('pairs nothing in a group but a reply naming the owner, a send told late too', async () => {
+    const p = await runParser();
+    p.owner('/avventura', { chat: GROUP });
+    // Another player's, and messages that answer no command in a group (docs/bot-protocol.md §5).
+    p.bot(`@lucia_b, ${S}una perla [C]!`);
+    p.bot(`[W] @${OWNER}, ${S}un sasso [C]!`);
+    p.bot(`[N] @${OWNER}, prendi un biglietto!`);
+    p.holdOver();
+    // The announced drop is still the owner's gain, as before; it answers nothing.
+    expect(p.events).toMatchObject([{ outcome: { item: 'un sasso' } }]);
+    expect(p.events[0]).not.toHaveProperty('answer');
+    p.bot(`@${OWNER}, ${S}una perla [C]!`);
+    expect(p.events[1]).toMatchObject({ outcome: { item: 'una perla' }, answer: {} });
+    // The bot's answer heard before the send it answers, a player's told late: paired once told.
+    p.kit.runUntil(T0 + 20 * MIN);
+    p.bot(`@${OWNER}, ${S}un sasso [C]!`);
+    expect(p.events).toHaveLength(2);
+    await p.act('sent', { chat: GROUP, t: p.kit.clock.now() - 10 });
+    expect(p.events[2]).toMatchObject({ outcome: { item: 'un sasso' }, answer: {} });
+    // Answered: a second drop of the owner's pairs with nothing more.
+    p.bot(`@${OWNER}, ${S}un sasso [C]!`);
+    p.holdOver();
+    expect(p.events[3]).not.toHaveProperty('answer');
   });
 
   it('learns from what it reads, and is sure once it knows the item or the sentence', async () => {
@@ -98,6 +165,7 @@ describe('the inventorybot parser', () => {
     p.bot(`@${OWNER}, ${S}una ghianda [C]!`);
     // The sentence is known now: an item never seen is sure too.
     p.bot(`@${OWNER}, ${S}un trifoglio di latta [N]!`);
+    p.holdOver();
     expect(p.outcomes().map((o) => [o['item'], o['sure']])).toEqual([
       ['una ghianda', true],
       ['un trifoglio di latta', true],
@@ -115,6 +183,7 @@ describe('the inventorybot parser', () => {
     );
     expect(await p.act('seed', { items: 'un sasso' })).toMatchObject({ error: expect.any(String) });
     p.bot(`@${OWNER}, ${other}un dado di legno [C]!`);
+    p.holdOver();
     expect(p.outcomes().map((o) => [o['item'], o['sure']])).toEqual([
       ['un sasso', true],
       ['un dado di legno', true],
@@ -201,6 +270,7 @@ describe('the inventorybot parser', () => {
     ]);
     // What the file listed is known: a drop that ends with it is sure.
     p.bot(`@${OWNER}, ${S}una perla [C]!`, { chat: DM });
+    p.holdOver();
     expect(p.outcomes()).toMatchObject([{ item: 'una perla', sure: true }]);
   });
 
@@ -249,6 +319,7 @@ describe('the inventorybot parser', () => {
     ]);
     // Settled once: nothing more to tell, and the sentence learned from it.
     p.bot(`@${OWNER}, ${S2}un sasso [C]!`, { chat: DM });
+    p.holdOver();
     expect(p.replies.filter((e) => e.type === 'inventorybot.resolved')).toHaveLength(1);
     expect(p.outcomes().at(-1)).toMatchObject({ item: 'un sasso', sure: true });
   });
@@ -303,8 +374,9 @@ describe('the inventorybot parser', () => {
       fs.writeFileSync(path.join(dir, 'graph.json'), JSON.stringify(graph));
       const account = new FakeConnector({ account: `telegram:${OWNER}` });
       const turns: unknown[] = [];
+      const clock = new VirtualClock(T0);
       const core = new Core({
-        clock: new VirtualClock(T0),
+        clock,
         graphFile: new GraphFile(dir),
         record: (r) => {
           if (r.type === 'inventorybot.turn') turns.push(r['outcome']);
@@ -321,6 +393,7 @@ describe('the inventorybot parser', () => {
         time: T0,
         text: `@${OWNER}, ${S}un sasso [C]!`,
       });
+      clock.advance(HOLD_MS);
       expect(turns).toMatchObject([{ kind: 'gain', item: 'un sasso', sure: false }]);
       await core.stop();
     } finally {

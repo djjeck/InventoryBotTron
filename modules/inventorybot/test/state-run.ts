@@ -14,6 +14,7 @@ import {
   type Heard,
   VirtualClock,
 } from '@megabottron1999/core';
+import { HOLD_MS } from '@megabottron1999/turns/turn-parser.ts';
 import path from 'node:path';
 import { inventorybotPlugin } from '#src/plugins/inventorybot.ts';
 import { inventorybotStatePlugin } from '#src/plugins/inventorybot-state.ts';
@@ -80,5 +81,10 @@ export async function bootState(dir: string, o: { at?: number; config?: object }
     return r.value;
   };
   const of = (type: string): BusEvent[] => records.filter((r) => r.type === type);
-  return { core, clock, log, account, bot, owner, read, of, settle, GROUP };
+  /** Lets the hold of the bot's messages that pair with no send end (MegaBotTron1999's D248). */
+  const holdOver = async (): Promise<void> => {
+    clock.advance(HOLD_MS);
+    await settle();
+  };
+  return { core, clock, log, account, bot, owner, read, of, settle, holdOver, GROUP };
 }

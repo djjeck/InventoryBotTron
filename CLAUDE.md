@@ -20,7 +20,7 @@ MegaBotTron1999 instance installs them as modules. See [README.md](README.md) fo
 - `modules/inventorybot/`: the MegaBotTron1999 module `inventorybot`, with the `inventorybot` parser
   plugin (below, "The inventorybot module").
 - `vendor/MegaBotTron1999`: MegaBotTron1999, a git submodule pinned to a tag, or to a commit past it
-  when the modules need a change not tagged yet (now `v0.1.105`), whose `packages/*` are workspaces,
+  when the modules need a change not tagged yet (now `v0.1.125`), whose `packages/*` are workspaces,
   so that the modules are written, type-checked and tested against the shell they run in (its
   `docs/bot-os-api.md` §7.5). Never edit it here: a change to the shell is made in its repository,
   and the pin is moved here (with `npm install` for the lockfile) in a commit of its own.
@@ -249,6 +249,17 @@ recognises each), and the command answers built on it.
   core would hold the whole command back. A command sent by a node is never seen by the parser (the
   account does not hear its own sends), so a reply the grammar reads only with its command (most
   `/usa` replies) goes unanswered then.
+
+- **Its pairing says which send a message answers** (since 0.11.1, `src/pairing.ts`,
+  MegaBotTron1999's `TurnParserSpec.pair`, its D248): in private, the shell's `firstInPrivate`; in a
+  group, a message that opens by naming the owner (`m.self`, by the protocol's §4 forms) and is no
+  `[W] `, `[N] ` or `[BAN] ` message answers the oldest unanswered send there, within the answer
+  window, of a command it answers (`answeredCommands`: the turn for a drop, `src/answers.ts`'s
+  declarations for a reply). The shell holds a message that answers no send up to `HOLD_MS` for a
+  send told late, so the plugin learns from each message as it is heard (its own handler or the turn
+  parser's reading, whichever comes first, `learnMessage`), tells the guesses it resolves and keeps
+  its own drop's guess then, and the turn parser reads the turn from what was learned
+  (`turnReading`) whenever it reads the message. Its tests let a hold end with `holdOver()`.
 
 - **The parser resolves the owner's guesses** (since 0.7.0, `src/knowledge.ts`, `src/resolved.ts`):
   it keeps the owner's drops whose item it guessed (at most 50, in its `knowledge` document), and

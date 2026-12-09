@@ -78,6 +78,8 @@ describe('the inventorybot-state node', () => {
     run.clock.advance(MIN);
     // Neither the item nor the sentence: a guess, cut at its last article.
     await run.bot(`@${OWNER}, ${S2}${STECCO} [N]!`);
+    // Answering no send the parser knows, each drop is read once its hold is over (D248).
+    await run.holdOver();
     expect(held(run)).toEqual({ 'un sasso': 3, 'una perla': 1, 'un ghiacciolo': 1 });
     expect(run.read('count', { name: 'un sasso' })).toBe(3);
     expect(run.read('get', { path: 'inventory.items.una perla' })).toMatchObject({
@@ -110,7 +112,7 @@ describe('the inventorybot-state node', () => {
     ]);
     // A whole listing is a snapshot, its deltas from zero again; it teaches the parser the guessed
     // item too, which tells it first.
-    run.clock.advance(MIN);
+    run.clock.advanceTo(T0 + 3 * MIN);
     await run.owner('/i');
     await run.bot(
       `@${OWNER}, possiedi:\n- un sasso [C] x3\n- una perla [R] [usabile] x1\n- ${STECCO} [N] x1`
@@ -132,9 +134,12 @@ describe('the inventorybot-state node', () => {
     await run.owner('/inventario');
     await run.bot(`@${OWNER}, possiedi:\n- un sasso [C] x1`);
     await run.bot(`@${OWNER}, ${S2}${STECCO} [N] [usabile]!`);
+    await run.holdOver();
     expect(held(run)).toEqual({ 'un sasso': 1, 'un ghiacciolo': 1 });
-    // A sure drop of the sentence teaches it: the parser resolves the guess, after the drop's turn.
-    run.clock.advance(20 * MIN);
+    // A sure drop of the sentence, the answer to the owner's turn, teaches it: the parser resolves
+    // the guess, after the drop's turn.
+    run.clock.advanceTo(T0 + 20 * MIN);
+    await run.owner('/avventura');
     await run.bot(`@${OWNER}, ${S2}un sasso [C]!`);
     expect(held(run)).toEqual({ 'un sasso': 2, [STECCO]: 1 });
     expect(run.of('inventorybot.resolved')).toMatchObject([
@@ -186,6 +191,7 @@ describe('the inventorybot-state node', () => {
     run.clock.advance(MIN);
     await run.bot(`[N] @lucia_b ti ha dato 1x ${STECCO}`);
     await run.bot(`@${OWNER}, ${S2}un sasso [C]!`);
+    await run.holdOver();
     expect(held(run)).toEqual({ 'un sasso': 3, [STECCO]: 1 });
     expect(run.of('inventorybot.resolved')).toEqual([]);
     await run.core.stop();
@@ -194,6 +200,7 @@ describe('the inventorybot-state node', () => {
   it('takes the pending drops out of a state kept before 0.7.0', async () => {
     const first = await bootState(dir);
     await first.bot(`@${OWNER}, ${S}un sasso [C]!`);
+    await first.holdOver();
     await first.core.stop();
     const file = path.join(dir, 'data', 'instances', 'inventorybot-state', 'state.json');
     const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -216,6 +223,8 @@ describe('the inventorybot-state node', () => {
     // A drop of a known item, a guess, and a gift.
     await run.bot(`@${OWNER}, ${S}un sasso [C]!`);
     run.clock.advance(MIN);
+    // The answer to the owner's turn, read at once.
+    await run.owner('/avventura');
     await run.bot(`@${OWNER}, ${S2}${STECCO} [N]!`);
     await run.bot('[N] @lucia_b ti ha dato 2x una perla');
     // Not a gain: a /mostra, though it raises the estimate.
@@ -273,6 +282,8 @@ describe('the inventorybot-state node', () => {
     await run.bot(`@${OWNER}, ${S2}${STECCO} [N]!`);
     await run.bot('[N] @lucia_b ti ha dato 1x una perla');
     await run.bot('[N] @lucia_b ti ha dato 1x una conchiglia', { playback: true });
+    // The drops answer no send the parser knows: read once their hold is over (D248).
+    await run.holdOver();
     expect(lines(T0 + MIN, T0 + 2 * MIN)).toEqual([
       debug('4 events applied'),
       info('3 items gained, 2 new'),
@@ -280,6 +291,7 @@ describe('the inventorybot-state node', () => {
     run.clock.advance(MIN);
     // None new: their count left out.
     await run.bot(`@${OWNER}, ${S}un sasso [C]!`);
+    await run.holdOver();
     expect(lines(T0 + 2 * MIN, T0 + 3 * MIN)).toEqual([
       debug('1 event applied'),
       info('1 item gained'),
@@ -317,6 +329,7 @@ describe('the inventorybot-state node', () => {
     );
     // Live again at once.
     await second.bot(`@${OWNER}, ${S}un sasso [C]!`);
+    await second.holdOver();
     expect(held(second)).toEqual({ 'un sasso': 3, 'una perla': 1 });
     await second.core.stop();
 

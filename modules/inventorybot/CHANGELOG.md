@@ -3,6 +3,23 @@
 The module's version follows what it offers an instance (its plugin, the plugin's events, config and
 interface), not any repository's releases (InventoryBotTron's CLAUDE.md, "Versions").
 
+## 0.11.1 (2026-12-08)
+
+- **The owner's adventure in a group is answered** (MegaBotTron1999's D248, its #127). The bot
+  answers there with a plain message that names the player, never a Telegram reply, and the shell
+  paired a message with a send only by reply or, in private, as the first after it: the owner's
+  `/avventura` in a group was never answered, its turn carried no `answer`, the readiness kept an
+  old answer and a player waited its whole answer window. The parser now declares its pairing
+  (`pair`, `src/pairing.ts`): in private, the shell's rule before (`firstInPrivate`); in a group, a
+  message that opens by naming the owner (docs/bot-protocol.md §4), and is no `[W] `, `[N] ` or
+  `[BAN] ` message (§5), answers the oldest unanswered send there, within the answer window, of a
+  command it answers (`/avventura` for a drop). No event, field, config or interface changes.
+- **Learned as heard.** The shell now holds a message that answers no send up to two seconds, for a
+  send told late, before its parser reads it. What a message teaches, the guesses it resolves and
+  its own drop's guess are still learned, told and kept as it is heard, before the reply that taught
+  it; only its turn comes when the parser reads it.
+- Needs MegaBotTron1999 0.1.125 or later; built against it.
+
 ## 0.11.0 (2026-11-26)
 
 - **The owner's id on every reply event** (MegaBotTron1999's D167, its #80; this repository's #2).

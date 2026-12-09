@@ -7,6 +7,12 @@
  *   minutes' rest. The bot does not reply to the command, so it names the player.
  * - Its cooldown names nobody: read only in the private chat, with its wait.
  * - In private, the first message after a turn that is neither: claimed and unread (drift).
+ * - Which of the owner's sends a message answers (`src/pairing.ts`, MegaBotTron1999's D248, since
+ *   0.11.1): in private, the first message after the last; in a group, one that names the owner
+ *   answers the oldest unanswered send of a command it answers, the turn for a drop. The turn
+ *   parser holds a message that answers none a moment, for a send told late, before reading it:
+ *   what a message teaches, the owner's guesses it resolves and its own drop's guess are still
+ *   learned, told and kept as it is heard; only its turn is published when the parser reads it.
  *
  * - In private, every other reply of a kind it knows (`src/replies.ts`: a listing, an item's card,
  *   a recipe, a craft, a `/mostra`, a use, a gift or a give, a place, a Pakkomon, an item's
@@ -36,14 +42,15 @@ import { isWholeInventory } from '@inventorybottron/state';
 import { type Plugin } from '@megabottron1999/core';
 import {
   ANSWER_WINDOW_MS,
+  type BotMessage,
   turnParserPlugin,
   type TurnParserSpec,
-  type TurnReading,
 } from '@megabottron1999/turns/turn-parser.ts';
 import { z } from 'zod';
 import { ANSWERS } from '#src/answers.ts';
 import { InventoryKnowledge, seedSchema } from '#src/knowledge.ts';
-import { readInventoryBot, readStateReply } from '#src/read.ts';
+import { pairInventoryBot } from '#src/pairing.ts';
+import { type LearnedMessage, learnMessage, readStateReply, turnReading } from '#src/read.ts';
 import { answerFields, REPLY_SCHEMAS, replyEvent, replyPayload } from '#src/replies.ts';
 import { RESOLVED_EVENT, resolvedPayload, resolvedSchema } from '#src/resolved.ts';
 import {
@@ -60,7 +67,18 @@ const spec = (read: TurnParserSpec['read']): TurnParserSpec => ({
   ...INVENTORYBOT_VOCABULARY,
   description: "@InventoryBot's answers to the owner's turns: the items, and its rest",
   read,
+  // In private, the first message after a send; in a group, one naming the owner (since 0.11.1).
+  pair: pairInventoryBot,
 });
+
+/** A message of the bot's, by what its turn parser is given of it too: its time and text. */
+const keyOf = (m: { time: number; text: string }): string => `${m.time}\n${m.text}`;
+/** At most this many messages learned from are kept for their other reader to take. */
+const MAX_LEARNED = 100;
+/** The two readers of a message of the bot's: the turn parser, and the plugin's own handler. */
+type Reader = 'read' | 'heard';
+/** What a message taught, and which of its readers took it. */
+type Learned = { taught: LearnedMessage } & Record<Reader, boolean>;
 
 const base = turnParserPlugin(spec(() => undefined)).manifest;
 
@@ -84,11 +102,41 @@ export const inventorybotPlugin: Plugin = {
   },
   create: async (ctx) => {
     const known = new InventoryKnowledge(ctx.store);
-    // The turn parser's reading of the bot's message being heard, which the handler below hears
-    // next: its own drop's guess, kept with the message's chat and time.
-    let reading: TurnReading;
+    /**
+     * What the bot's messages taught, by their time and text, until both the turn parser and the
+     * handler below have taken it. Each is learned from once, by whichever reads it first: the
+     * turn parser, as the message is heard, or, when it holds the message a moment for a send told
+     * late (MegaBotTron1999's D248), the handler below, so that what it teaches is still learned
+     * and told as it is heard.
+     */
+    const learned = new Map<string, Learned[]>();
+    /** What `m` taught, learned now if its other reader did not. */
+    const learnedFrom = (m: Pick<BotMessage, 'time' | 'text' | 'document'>, by: Reader) => {
+      const key = keyOf(m);
+      const all = learned.get(key) ?? [];
+      let entry = all.find((e) => !e[by]);
+      if (entry === undefined) {
+        entry = {
+          taught: learnMessage(m.text, m.document?.text, known),
+          read: false,
+          heard: false,
+        };
+        learned.set(key, [...all, entry]);
+        for (const oldest of learned.keys()) {
+          if (learned.size <= MAX_LEARNED) break;
+          learned.delete(oldest);
+        }
+      }
+      entry[by] = true;
+      if (entry.read && entry.heard) {
+        const left = (learned.get(key) ?? []).filter((e) => e !== entry);
+        if (left.length === 0) learned.delete(key);
+        else learned.set(key, left);
+      }
+      return entry.taught;
+    };
     const parser = await turnParserPlugin(
-      spec((m) => (reading = readInventoryBot(m, known)))
+      spec((m) => turnReading(learnedFrom(m, 'read'), m))
     ).create(ctx);
     /** Tells each of the owner's guesses that what it learned resolves. */
     const tell = (t: number, playback: boolean): void => {
@@ -106,11 +154,22 @@ export const inventorybotPlugin: Plugin = {
       }
       // The bot by its username, which never changes (MegaBotTron1999's D167).
       if (m.senderUsername?.toLowerCase() !== INVENTORYBOT.toLowerCase()) return;
-      const read = reading;
-      reading = undefined;
+      // What it teaches, learned as it is heard, whenever the turn parser reads it.
+      const taught = learnedFrom(m, 'heard');
       // What the message taught, whoever's and wherever, resolves the guesses before it: told
       // before the reply that taught it, which may count the item itself.
       tell(m.time, m.playback);
+      // The owner's drop whose item it guessed, kept as it is heard: its outcome, as the turn
+      // parser reads it, depends on neither its chat nor the send it answers.
+      const read = turnReading(taught, {
+        text: m.text,
+        private: m.chat.startsWith('@'),
+        answers: false,
+        replies: false,
+        time: m.time,
+        self: chat.self(),
+        selfId: chat.selfId(),
+      });
       const outcome =
         read !== undefined && 'outcome' in read ? (read.outcome as InventoryOutcome) : undefined;
       if (outcome?.kind === 'gain' && !outcome.sure && outcome.raw !== undefined)

@@ -23,6 +23,7 @@ const msg = (text: string, more: Partial<BotMessage> = {}): BotMessage => ({
   private: false,
   answers: false,
   replies: false,
+  time: 0,
   self: 'mario_r',
   selfId: undefined,
   ...more,

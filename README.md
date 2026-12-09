@@ -31,7 +31,9 @@ adventures as `inventorybot.turn`, and each private reply as an event of its kin
 (`inventorybot.inventory`, `inventorybot.craft`, `inventorybot.itemInfo`, …), and these events
 answer the owner's commands (since 0.9.0, which needs MegaBotTron1999 0.1.21 or later; 0.10.0 needs
 the release after 0.1.41, with its D141): a script that sends a command through the owner's account
-learns whether the bot did it or refused it, and why. Every event, its fields, the command answers
+learns whether the bot did it or refused it, and why. Since 0.11.1, which needs MegaBotTron1999
+0.1.125 or later (its D248), the owner's adventure in the group is answered too: the bot's drop that
+names them answers it, though it is no Telegram reply. Every event, its fields, the command answers
 and the bot's replies that refuse a command are in the module's
 [README](modules/inventorybot/README.md).
 

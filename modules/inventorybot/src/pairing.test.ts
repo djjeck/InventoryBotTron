@@ -1,0 +1,125 @@
+import { classify } from '@inventorybottron/grammar';
+import {
+  ANSWER_WINDOW_MS,
+  type BotMessage,
+  firstInPrivate,
+  type KnownSend,
+} from '@megabottron1999/turns/turn-parser.ts';
+import { describe, expect, it } from 'vitest';
+import { GROUP } from '#test/run.ts';
+import { answeredCommands, pairInventoryBot } from './pairing.ts';
+
+// Invented sentences (CLAUDE.md, "Game content"), with items of scripts/universe.md.
+const S = 'mentre conti le nuvole dal tetto del mulino ti cade in mano ';
+const T = 1_000_000;
+
+/** A message of the bot's in the group, to mario_r's account, at `T`. */
+const msg = (text: string, more: Partial<BotMessage> = {}): BotMessage => ({
+  text,
+  private: false,
+  answers: false,
+  replies: false,
+  time: T,
+  self: 'mario_r',
+  selfId: undefined,
+  ...more,
+});
+
+/** A send of the owner's in the group, `ago` ms before the message. */
+const send = (ago: number, more: Partial<KnownSend> = {}): KnownSend => ({
+  chat: GROUP,
+  t: T - ago,
+  command: '/avventura',
+  byHand: true,
+  answered: false,
+  ...more,
+});
+
+describe('answeredCommands', () => {
+  it('answers the turn by a drop or its cooldown, and the rest as answers.ts declares', () => {
+    expect([...answeredCommands(classify(`@mario_r, ${S}una perla [C]!`, null))]).toEqual([
+      '/avventura',
+    ]);
+    expect(
+      answeredCommands(
+        classify(
+          'Troppo presto, devi riposare ancora per 20 minuti prima di poterti avventurare di nuovo.',
+          null
+        )
+      ).has('/avventura')
+    ).toBe(true);
+    // A fixed reply by its name: one any command gets, and one of some commands only.
+    expect(
+      answeredCommands(classify('@mario_r, Troppo lungo vecchio...', null)).has('/avventura')
+    ).toBe(true);
+    expect([...answeredCommands(classify('@mario_r, non hai niente del genere', null))]).toEqual([
+      '/mostra',
+      '/dai',
+      '/preferito',
+    ]);
+    expect(answeredCommands(classify('@mario_r, possiedi:\n- un sasso [C] x1', null))).toContain(
+      '/inventario'
+    );
+    // Nobody's command: a lottery's announcement, or what the grammar does not know.
+    expect(answeredCommands(classify('APRE LA BIGLIETTERIA!', null)).size).toBe(0);
+    expect(answeredCommands(classify('Boh', null)).size).toBe(0);
+  });
+});
+
+describe('pairInventoryBot', () => {
+  it('pairs in private as the shell did, the first message after the last send', () => {
+    const dm = (sends: KnownSend[]) => {
+      const m = msg('Boh', { private: true });
+      expect(pairInventoryBot(m, sends)).toBe(firstInPrivate(m, sends));
+      return pairInventoryBot(m, sends);
+    };
+    const last = send(1000, { chat: '@InventoryBot' });
+    expect(dm([last])).toBe(last);
+    expect(dm([last, send(500, { chat: '@InventoryBot', answered: true })])).toBeUndefined();
+  });
+
+  it("pairs the owner's drop in a group with their oldest unanswered turn in the window", () => {
+    const old = send(ANSWER_WINDOW_MS + 1);
+    const answered = send(30_000, { answered: true });
+    const first = send(20_000, { byHand: false });
+    const second = send(10_000);
+    const sends = [old, answered, first, second];
+    expect(pairInventoryBot(msg(`@mario_r, ${S}una perla [C]!`), sends)).toBe(first);
+    // The addressee in any case, with a title; the lucky adventure.
+    expect(pairInventoryBot(msg(`@Mario_R il cartografo, ${S}una perla [C]!`), sends)).toBe(first);
+    expect(
+      pairInventoryBot(
+        msg(
+          "Complimenti @mario_r, questa e' l'avventura FORTUNATA del giorno! Hai vinto: un sasso [X]"
+        ),
+        [second]
+      )
+    ).toBe(second);
+    // A fixed reply any command gets, naming the owner.
+    expect(pairInventoryBot(msg('@mario_r, Troppo lungo vecchio...'), sends)).toBe(first);
+    expect(pairInventoryBot(msg(`@mario_r, ${S}una perla [C]!`), [old, answered])).toBeUndefined();
+  });
+
+  it('pairs nothing of another player, a notice, a reply, or another command', () => {
+    const sends = [send(10_000)];
+    const none = (text: string, more: Partial<BotMessage> = {}) =>
+      expect(pairInventoryBot(msg(text, more), sends)).toBeUndefined();
+    none(`@lucia_b, ${S}una perla [C]!`);
+    none(
+      `Complimenti @lucia_b, questa e' l'avventura FORTUNATA del giorno! Hai vinto: un sasso [X]`
+    );
+    // Messages that answer no command in a group (docs/bot-protocol.md §5).
+    none(`[W] @mario_r, ${S}una perla [C]!`);
+    none('[N] @mario_r, prendi un biglietto!');
+    none('[BAN] Sei stato bannato per: 2 ore. Motivazione: prova');
+    // Its cooldown names nobody.
+    none(
+      'Troppo presto, devi riposare ancora per 20 minuti prima di poterti avventurare di nuovo.'
+    );
+    // The owner's, answering a command that is not the turn.
+    none('@mario_r, non hai niente del genere');
+    // A reply to a message the parser does not know; the owner's username not known yet.
+    none(`@mario_r, ${S}una perla [C]!`, { replies: true });
+    none(`@mario_r, ${S}una perla [C]!`, { self: undefined });
+  });
+});

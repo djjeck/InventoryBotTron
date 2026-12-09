@@ -101,14 +101,45 @@ export function learnFrom(ev: Event, known: InventoryKnowledge): { item: string;
   return ev.kind === 'lucky' ? { item: ev.item, sure: true } : known.resolve(ev.raw);
 }
 
+/** A message of the bot, read and learned from (`learnMessage`), not yet read as a turn. */
+export interface LearnedMessage {
+  ev: Event;
+  to?: string;
+  lucky: boolean;
+  /** Its drop's item, as `known` resolved it when it learned from the message. */
+  gain: { item: string; sure: boolean };
+}
+
+/**
+ * One of the bot's messages (its text and its file's), read and learned from, once: what it
+ * teaches `known` is learned as it is heard (since 0.11.1), so that what it resolves is told before
+ * the reply that taught it, also when the turn parser holds the message a moment before reading it
+ * (MegaBotTron1999's D248).
+ */
+export function learnMessage(
+  text: string,
+  file: string | null | undefined,
+  known: InventoryKnowledge
+): LearnedMessage {
+  const { ev, to, lucky } = readReply(text, file);
+  return { ev, ...(to === undefined ? {} : { to }), lucky, gain: learnFrom(ev, known) };
+}
+
 /**
  * What a message of the bot tells the parser of `known`'s instance: a gain or a cooldown, a
  * message claimed and unread, or nothing. Whatever it reads teaches `known`.
  */
 export function readInventoryBot(m: BotMessage, known: InventoryKnowledge): TurnReading {
-  const { ev, to, lucky } = readReply(m.text, m.document?.text);
+  return turnReading(learnMessage(m.text, m.document?.text, known), m);
+}
+
+/**
+ * What a message of the bot, already learned from (`learnMessage`), tells the parser: a gain or a
+ * cooldown, a message claimed and unread, or nothing. Pure.
+ */
+export function turnReading(learned: LearnedMessage, m: BotMessage): TurnReading {
+  const { ev, to, lucky, gain } = learned;
   const mine = to !== undefined && to.toLowerCase() === m.self?.toLowerCase();
-  const gain = learnFrom(ev, known);
   if (ev.type === 'drop' && to !== undefined) {
     if (!mine) return undefined;
     const outcome: InventoryOutcome = {

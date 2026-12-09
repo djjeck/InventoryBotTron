@@ -12,7 +12,9 @@ import {
   fakeConnectorPlugin,
   type Heard,
 } from '@megabottron1999/core';
+import { HOLD_MS } from '@megabottron1999/turns/turn-parser.ts';
 import { inventorybotPlugin } from '#src/plugins/inventorybot.ts';
+import { inventorybotStatePlugin } from '#src/plugins/inventorybot-state.ts';
 
 export const T0 = Date.parse('2026-11-06T12:00:00Z');
 export const MIN = 60_000;
@@ -36,9 +38,13 @@ const senderPlugin = definePlugin({
 
 /**
  * The parser, its edge reading the group too; `documents`, what its store starts with. With
- * `sender`, a node (`SENDER`) whose live edge sends to the private chat with the bot.
+ * `sender`, a node (`SENDER`) whose live edge sends to the private chat with the bot; with
+ * `state`, the `inventorybot-state` node on it.
  */
-export async function runParser(documents?: Record<string, unknown>, o: { sender?: boolean } = {}) {
+export async function runParser(
+  documents?: Record<string, unknown>,
+  o: { sender?: boolean; state?: boolean } = {}
+) {
   const plugin = inventorybotPlugin;
   const id = plugin.manifest.id;
   const account = new FakeConnector({ account: `telegram:${OWNER}`, selfId: OWNER_ID });
@@ -51,6 +57,7 @@ export async function runParser(documents?: Record<string, unknown>, o: { sender
       fakeConnectorPlugin(TELEGRAM_USER, account),
       plugin,
       ...(o.sender === true ? [senderPlugin] : []),
+      ...(o.state === true ? [inventorybotStatePlugin] : []),
     ],
     ...(documents === undefined ? {} : { documents: { [id]: documents } }),
     graph: (defaults) => ({
@@ -102,5 +109,7 @@ export async function runParser(documents?: Record<string, unknown>, o: { sender
   /** A command of the owner's, in private unless it says otherwise. */
   const owner = (text: string, m: Partial<Heard> = {}): void =>
     account.hear({ chat: DM, senderUsername: OWNER, own: true, time: kit.clock.now(), text, ...m });
-  return { kit, account, bot, owner, read, act, events, replies, lines, outcomes, drift };
+  /** Lets the hold of the bot's messages that pair with no send end (MegaBotTron1999's D248). */
+  const holdOver = (): void => kit.runUntil(kit.clock.now() + HOLD_MS);
+  return { kit, account, bot, owner, read, act, events, replies, lines, outcomes, drift, holdOver };
 }

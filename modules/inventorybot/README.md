@@ -28,6 +28,32 @@ bot's parser shares:
 The drops and the adventure's cooldown are the turns' alone: no other event of the parser repeats
 them.
 
+### Which send a message answers
+
+A turn that answers one of the owner's sends of `/avventura` (by hand, or a player's told through
+`actions.sent`) carries the shell's `answer: { length }`, and the readiness records the answer. The
+bot answers in private and in a group with messages of its own, never Telegram replies
+([docs/bot-protocol.md](../../docs/bot-protocol.md) §5), so, since 0.11.1 (MegaBotTron1999's
+`TurnParserSpec.pair`, its D248, which needs its 0.1.125 or later), the parser says which send such
+a message answers (`src/pairing.ts`):
+
+- **in private,** where every message is the owner's, the first message within two minutes of the
+  chat's last send, if that send is unanswered: the shell's rule before, `firstInPrivate`;
+- **in a group,** a message that opens by naming the owner (by their username, in one of the forms
+  of the protocol's §4: `@user, `, `@user TITLE, `, `Complimenti @user, `, …), and is no `[W] `,
+  `[N] ` or `[BAN] ` message, answers the oldest send there, unanswered and at most two minutes
+  older, of a command it answers: `/avventura` for a drop (the parser's turn), and for a reply of
+  another kind, the commands its declarations below name. Another player's drop, a notice, the
+  adventure's cooldown (which names nobody), and any message while the account does not know the
+  owner's username answer nothing.
+
+The shell holds a message that answers no send up to two seconds, for a send told late (the bot's
+answer heard before the owner's own command), and reads the chat's later messages after it: a turn
+may come up to two seconds after its message. What the message teaches, the guesses it resolves and
+its own drop's guess are learned, told and kept as it is heard, as before. Before 0.11.1 the owner's
+adventure in a group answered no send: its turn carried no `answer`, and a player waited its whole
+answer window.
+
 ### Corrections: `inventorybot.resolved`
 
 `{ chat, guess, item, raw, rarity, tags, date, playback? }`: one of the owner's drops whose item the
