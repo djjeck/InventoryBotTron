@@ -159,6 +159,29 @@ describe('the inventorybot parser', () => {
     expect(p.events[3]).not.toHaveProperty('answer');
   });
 
+  it("pairs the owner's turn in a group with the group's restriction naming them, not another's", async () => {
+    const p = await runParser(undefined, { state: true });
+    const refusal = 'in questo gruppo non sono consentite avventure, inventari e liste di ricette.';
+    p.owner('/avventura', { chat: GROUP });
+    // Another player's restriction: theirs, held, then read as no answer.
+    p.bot(`@lucia_b, ${refusal}`);
+    p.holdOver();
+    const answers = () => p.replies.filter((e) => e.type === 'inventorybot.reply');
+    expect(answers()).toEqual([]);
+    // The owner's: it answers their turn, which it refuses, and the readiness records it.
+    const mine = `@${OWNER}, ${refusal}`;
+    p.bot(mine);
+    expect(answers()).toMatchObject([
+      { chat: GROUP, command: '/avventura', answer: { length: mine.length } },
+    ]);
+    expect(p.events).toEqual([]);
+    expect(
+      p.kit.core.controls.read('inventorybot-state', 'get', {
+        path: 'readiness.commands./avventura.answer',
+      })
+    ).toEqual({ value: { t: p.kit.clock.now(), length: mine.length } });
+  });
+
   it('learns from what it reads, and is sure once it knows the item or the sentence', async () => {
     const p = await runParser();
     p.bot(`@lucia_b, possiedi:\n- una ghianda [C] x3\n- un sasso [C] x1`);

@@ -12,6 +12,9 @@ import { answeredCommands, pairInventoryBot } from './pairing.ts';
 // Invented sentences (CLAUDE.md, "Game content"), with items of scripts/universe.md.
 const S = 'mentre conti le nuvole dal tetto del mulino ti cade in mano ';
 const T = 1_000_000;
+/** The bot's fixed reply in a group that bans adventures, inventories and recipe lists. */
+const GROUP_RESTRICTED =
+  'in questo gruppo non sono consentite avventure, inventari e liste di ricette.';
 
 /** A message of the bot's in the group, to mario_r's account, at `T`. */
 const msg = (text: string, more: Partial<BotMessage> = {}): BotMessage => ({
@@ -60,6 +63,12 @@ describe('answeredCommands', () => {
     expect(answeredCommands(classify('@mario_r, possiedi:\n- un sasso [C] x1', null))).toContain(
       '/inventario'
     );
+    // A group's restriction: the commands the grammar says it refuses there.
+    expect([...answeredCommands(classify(`@mario_r, ${GROUP_RESTRICTED}`, null))]).toEqual([
+      '/avventura',
+      '/inventario',
+      '/ricetta',
+    ]);
     // Nobody's command: a lottery's announcement, or what the grammar does not know.
     expect(answeredCommands(classify('APRE LA BIGLIETTERIA!', null)).size).toBe(0);
     expect(answeredCommands(classify('Boh', null)).size).toBe(0);
@@ -98,6 +107,18 @@ describe('pairInventoryBot', () => {
     // A fixed reply any command gets, naming the owner.
     expect(pairInventoryBot(msg('@mario_r, Troppo lungo vecchio...'), sends)).toBe(first);
     expect(pairInventoryBot(msg(`@mario_r, ${S}una perla [C]!`), [old, answered])).toBeUndefined();
+  });
+
+  it("pairs a group's restriction naming the owner with their oldest unanswered send it refuses", () => {
+    const give = send(30_000, { command: '/dai' });
+    const turn = send(20_000);
+    const recipes = send(10_000, { command: '/ricetta' });
+    const sends = [give, turn, recipes];
+    expect(pairInventoryBot(msg(`@mario_r, ${GROUP_RESTRICTED}`), sends)).toBe(turn);
+    expect(pairInventoryBot(msg(`@mario_r, ${GROUP_RESTRICTED}`), [give, recipes])).toBe(recipes);
+    // Another player's, or nobody's: none of the owner's.
+    expect(pairInventoryBot(msg(`@lucia_b, ${GROUP_RESTRICTED}`), sends)).toBeUndefined();
+    expect(pairInventoryBot(msg(GROUP_RESTRICTED), sends)).toBeUndefined();
   });
 
   it('pairs nothing of another player, a notice, a reply, or another command', () => {

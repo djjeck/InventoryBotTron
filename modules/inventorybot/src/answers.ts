@@ -16,9 +16,9 @@
  * - **The reasons** are MegaBotTron1999's where one fits (`cooldown`, `missing`, `invalid`), else
  *   the game's own: `not_found` (the argument names no player, place or recipe the bot knows),
  *   `ambiguous` (it names several), `untrusted` (the receiver of a `/dai` is refused), `restricted`
- *   (the account cannot play now), `closed` (no lottery open), `error` (the bot failed). The bot's
- *   reply itself is the answer's `event`, its `reply` the grammar's name of a fixed reply (the
- *   module's README, "Refusals").
+ *   (the account cannot play now, or not in that group), `closed` (no lottery open), `error` (the
+ *   bot failed). The bot's reply itself is the answer's `event`, its `reply` the grammar's name of
+ *   a fixed reply (the module's README, "Refusals").
  * - **An item's cooldown and a stunned Pakkomon** are refused with `cooldown`, their wait in the
  *   event (`retryAt`, the payload's): the item's or the Pakkomon's, not the command's.
  *
@@ -66,7 +66,9 @@ const LISTINGS = [...INVENTORY_COMMANDS, ...INVENTORY_LIST_COMMANDS];
  * The bot's fixed replies (`inventorybot.miss`, by the grammar's name in `reply`) that answer a
  * command: the commands each answers, and `ok`, or `refused` with its reason. The others (the
  * lottery's announcements, a ban, the admin's healing, the `/esporta` caption without its file)
- * answer no command of the owner's, and a group's restriction is never read in private.
+ * answer no command of the owner's. A group's restriction is said only in a group, where the
+ * parser publishes no reply: its declaration names the commands it answers there, for the pairing
+ * (`pairing.ts`, since 0.11.2).
  */
 export const MISS_ANSWERS: Readonly<
   Record<string, readonly [commands: readonly string[], status: 'ok' | 'refused', reason?: string]>
@@ -108,6 +110,7 @@ export const MISS_ANSWERS: Readonly<
   captcha: [BOT_COMMANDS, 'refused', 'restricted'],
   username_locked: [BOT_COMMANDS, 'refused', 'restricted'],
   game_moved: [BOT_COMMANDS, 'refused', 'restricted'],
+  group_restricted: [['/avventura', '/inventario', '/ricetta'], 'refused', 'restricted'],
   error: [BOT_COMMANDS, 'refused', 'error'],
   // Done: the fixed reply is the command's answer.
   faq: [['/faq', '/start', '/help'], 'ok'],

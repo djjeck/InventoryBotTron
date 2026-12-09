@@ -3,6 +3,21 @@
 The module's version follows what it offers an instance (its plugin, the plugin's events, config and
 interface), not any repository's releases (InventoryBotTron's CLAUDE.md, "Versions").
 
+## 0.11.2 (2026-12-09)
+
+- **The group's restriction answers the owner's command there.** The bot's reply in a group that
+  bans adventures, inventories and recipe lists ("…in questo gruppo non sono consentite avventure,
+  inventari e liste di ricette.", the grammar's `group_restricted`) was read but declared nowhere,
+  so the pairing (0.11.1) found no command it answers: the owner's `/avventura` there stayed
+  unanswered and a player waited its whole answer window. It is now declared among the bot's fixed
+  replies (`MISS_ANSWERS`), refused with `restricted`, for the commands the grammar names for it
+  (`/avventura`, `/inventario`, `/ricetta`): naming the owner, it answers their oldest unanswered
+  send there of one of them (the shell's `inventorybot.reply`, with `command` and `answer`), and the
+  readiness records the answer; another player's, or one naming nobody, answers none. Only the
+  private chat's replies are published, so in a group it is still no declared answer event: a
+  command a node sent there through the outbox settles `unanswered`, as before. No event, field,
+  config or interface changes.
+
 ## 0.11.1 (2026-12-08)
 
 - **The owner's adventure in a group is answered** (MegaBotTron1999's D248, its #127). The bot

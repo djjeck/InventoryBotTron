@@ -67,6 +67,11 @@ describe("the parser's command answers", () => {
     const cool = read('item_cooldown', { retryAt: T0 + MIN });
     expect(cool?.answer).toMatchObject({ status: 'refused', reason: 'cooldown' });
     expect(cool?.answer).not.toHaveProperty('retryAt');
+    // A group's restriction refuses the commands the grammar says it refuses there.
+    expect(read('miss', { reply: 'group_restricted' })).toMatchObject({
+      commands: ['/avventura', '/inventario', '/ricetta'],
+      answer: { status: 'refused', reason: 'restricted' },
+    });
     // A fixed reply that answers no command of the owner's, or a gift, is no answer.
     expect(read('miss', { reply: 'lottery_open' })).toBeUndefined();
     expect(read('gift', {})).toBeUndefined();

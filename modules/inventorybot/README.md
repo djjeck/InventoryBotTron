@@ -43,9 +43,13 @@ a message answers (`src/pairing.ts`):
   of the protocol's §4: `@user, `, `@user TITLE, `, `Complimenti @user, `, …), and is no `[W] `,
   `[N] ` or `[BAN] ` message, answers the oldest send there, unanswered and at most two minutes
   older, of a command it answers: `/avventura` for a drop (the parser's turn), and for a reply of
-  another kind, the commands its declarations below name. Another player's drop, a notice, the
-  adventure's cooldown (which names nobody), and any message while the account does not know the
-  owner's username answer nothing.
+  another kind, the commands its declarations below name (the group's restriction, its
+  `group_restricted`, the owner's `/avventura`, `/inventario` or `/ricetta`, since 0.11.2). Such a
+  reply is no event of the parser's in a group (below): it answers the send in the shell's
+  `inventorybot.reply` (`command`, `answer`), which the readiness records, but it is no declared
+  answer, so a command a node sent there through the outbox still settles `unanswered` (only the
+  turn, a drop, answers it). Another player's drop, a notice, the adventure's cooldown (which names
+  nobody), and any message while the account does not know the owner's username answer nothing.
 
 The shell holds a message that answers no send up to two seconds, for a send told late (the bot's
 answer heard before the owner's own command), and reads the chat's later messages after it: a turn
@@ -218,12 +222,13 @@ place requires; `item_not_owned`, `use_not_owned`, `use_target_not_owned`, `use_
 `item_ambiguous`, `place_ambiguous`); `invalid` (`dai_syntax`, `dai_bad_quantity`, `examine_what`,
 `use_what`, `use_not_usable`, `inventory_bad_filter`, `argument_length`); `untrusted`
 (`dai_untrusted`, `dai_doubtful`); `closed` (`lottery_none`); `restricted` (`register_first`,
-`restricted`, `captcha`, `username_locked`, `game_moved`); `error` (`error`). The fixed replies that
-answer any command (`argument_length`, `restricted`'s, `error`) answer each of the bot's. Fixed
-replies that are the command's answer are `ok`: `faq` (`/faq`, `/start`, `/help`), `welcome`
-(`/start`, `/registrami`), `commands` (`/faqcomandi`), `groups` (`/gruppi`), `leaderboards`
-(`/stats`), `hidden_recipes`, `hide_recipe`, `unhide_recipe` (`/nascondi`), `favourite`
-(`/preferito`), `quest_none` (`/quest`), `pakkomon_stop` (`/usa`).
+`restricted`, `captcha`, `username_locked`, `game_moved`, and `group_restricted` for `/avventura`,
+`/inventario` and `/ricetta`, since 0.11.2); `error` (`error`). The fixed replies that answer any
+command (`argument_length`, `restricted`'s, `error`) answer each of the bot's. Fixed replies that
+are the command's answer are `ok`: `faq` (`/faq`, `/start`, `/help`), `welcome` (`/start`,
+`/registrami`), `commands` (`/faqcomandi`), `groups` (`/gruppi`), `leaderboards` (`/stats`),
+`hidden_recipes`, `hide_recipe`, `unhide_recipe` (`/nascondi`), `favourite` (`/preferito`),
+`quest_none` (`/quest`), `pakkomon_stop` (`/usa`).
 
 - **No answer holds a command back** (since 0.10.1, MegaBotTron1999's D142): the shell's outbox
   keeps no game's cooldown; when the turn may go again is `inventorybot-state`'s readiness, which a
