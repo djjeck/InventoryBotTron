@@ -22,7 +22,8 @@ bot's parser shares:
 - `{ kind: 'gain', bot, item, rarity, tags, sure, raw? }`: a drop addressed to the owner, or the
   lucky adventure's prize; `sure` false when the item is a guess (its sentence and item both
   unknown), `raw` the drop's narrative;
-- `{ kind: 'nothing', bot, reason: 'cooldown', retryMs }`: the adventure's cooldown, in private;
+- `{ kind: 'nothing', bot, reason: 'cooldown', retryMs }`: the adventure's cooldown, in private, and
+  in a group when it answers the owner's send (since 0.11.3, below);
 - `{ kind: 'unknown', bot, text }`: a message that answers a turn and that the parser cannot read.
 
 The drops and the adventure's cooldown are the turns' alone: no other event of the parser repeats
@@ -45,11 +46,32 @@ a message answers (`src/pairing.ts`):
   older, of a command it answers: `/avventura` for a drop (the parser's turn), and for a reply of
   another kind, the commands its declarations below name (the group's restriction, its
   `group_restricted`, the owner's `/avventura`, `/inventario` or `/ricetta`, since 0.11.2). Such a
-  reply is no event of the parser's in a group (below): it answers the send in the shell's
-  `inventorybot.reply` (`command`, `answer`), which the readiness records, but it is no declared
-  answer, so a command a node sent there through the outbox still settles `unanswered` (only the
-  turn, a drop, answers it). Another player's drop, a notice, the adventure's cooldown (which names
-  nobody), and any message while the account does not know the owner's username answer nothing.
+  reply is the owner's: since 0.11.3 it is published as its kind, as in private
+  (`inventorybot.miss`, below), beside the shell's `inventorybot.reply` (`command`, `answer`), which
+  the readiness records; so a command a node sent there through the outbox settles with it (the
+  group's restriction refuses it, `restricted`). Until 0.11.3 it was no event of the parser's in a
+  group, and such a send settled `unanswered`. Another player's drop, a notice, and any message
+  while the account does not know the owner's username answer nothing;
+- **the adventure's cooldown in a group** ("Troppo presto, devi riposare ancora per …", the
+  protocol's §6.3) names nobody, so since 0.11.3 it is paired by order (`src/adventure-queue.ts`):
+  the bot answers `/avventura` in the order the commands came, and fast. The parser keeps, per
+  group, every player's `/avventura` the bot may answer (bare, or `/avventura@InventoryBot`; not one
+  addressed to another bot), with its sender and time: the owner's from their own messages and from
+  the sends a player tells it (`actions.sent`), the others' from the group's messages. A sender
+  counts only once the bot has answered them by name in that chat (a drop, the lucky adventure, an
+  addressed reply), and stops counting when an `/avventura` of theirs draws no answer, named or a
+  cooldown, within two minutes, until the bot names them again (other bots share `/avventura`; some
+  players are banned or not registered). A drop takes its player's oldest command; a cooldown takes
+  the oldest command of a known player sent at most five seconds before it (`COOLDOWN_WITHIN_MS`):
+  if it is the owner's, it answers their send, read as a "too soon" with the wait it states, as in
+  private; if none qualifies, it answers nothing. Each cooldown is decided as it is heard, so that
+  the shell, which offers a message again while it holds it, pairs it the same each time; the
+  owner's send told late, sent before a cooldown that found nothing, takes it. Each group keeps at
+  most 100 commands, none older than two minutes, and 1000 known players; this lives in memory, so
+  after a restart a player counts again once the bot names them. **It needs the group's edge to
+  deliver every sender** (no `senders` on the `inventorybot` node's chat-in edge, or the group's
+  players among them): without the other players' commands, a cooldown of theirs within five seconds
+  of the owner's `/avventura` would be taken for the owner's.
 
 The shell holds a message that answers no send up to two seconds, for a send told late (the bot's
 answer heard before the owner's own command), and reads the chat's later messages after it: a turn
@@ -73,10 +95,11 @@ after it.
 ### The private replies: one event per kind
 
 Every other reply of the bot in the private chat, where every reply is the owner's, is published as
-its own event type, `inventorybot.<kind>`, `<kind>` the grammar's event type in camel case. Each
-carries the reply's context, then the grammar's fields, flat:
+its own event type, `inventorybot.<kind>`, `<kind>` the grammar's event type in camel case (and,
+since 0.11.3, one in a group that answers the owner's send, below). Each carries the reply's
+context, then the grammar's fields, flat:
 
-- `chat`: the private chat;
+- `chat`: the private chat (or the group);
 - `query`: the owner's last command there, which the reply answers, or null when none is recent;
 - `self`: the owner's username, once the account knows it;
 - `selfId`: the owner's Telegram id, once the account knows it (since 0.11.0, MegaBotTron1999's
@@ -116,8 +139,12 @@ the recipe, `per fare la ricetta …`, rather than refusing a `/ricetta`, `per f
 | `inventorybot.pakkomonFight`     | a fight: the winner, the loser and what followed                              |
 
 Only the owner's replies are published: a group's replies are another player's as often as the
-owner's, and the owner's there are the turns. What the grammar reads of no reply to the owner (a
-channel's card, a boss announced, a `/stats`, an older format) is not published either.
+owner's, so there only one that answers the owner's send (above, "Which send a message answers") is
+published, as in private, `chat` the group and `query` the command it answers, by its name (since
+0.11.3; the turn parser knows the owner's sends of `/avventura` alone, so in practice the bot's
+fixed replies naming the owner that answer it: the group's restriction, an error, a captcha, …).
+What the grammar reads of no reply to the owner (a channel's card, a boss announced, a `/stats`, an
+older format) is not published either.
 
 ## The state's events
 
@@ -190,7 +217,10 @@ the owner's account (a script's `const a = await enqueue(…)`) learns what the 
 `{ status: 'ok' | 'refused' | 'unanswered', reason?, event? }`, `event` the parser's event that
 answered (`a.event.reply`, `a.event.retryAt`, …). The core pairs an event with the oldest send of a
 command it answers still waiting in that chat (two minutes at most, then `unanswered`); an event
-read from a message played back answers nothing. The first line that matches an event is its answer:
+read from a message played back answers nothing. In a group, the owner's `/avventura` is answered by
+its turn (a drop naming them, or since 0.11.3 its cooldown, paired by order) and, since 0.11.3, by
+the bot's fixed replies naming them (`inventorybot.miss`), which the parser publishes there once
+they answer the owner's send. The first line that matches an event is its answer:
 
 | Command                                                               | Event (when)                                                                            | Answer                          |
 | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------- |

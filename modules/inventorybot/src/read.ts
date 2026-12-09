@@ -12,7 +12,8 @@
  *   finds it, `sure` when it knew the item or the sentence, else as a guess. Every drop it reads,
  *   whoever's, teaches it, and so do the items the replies list (an inventory, a recipe's
  *   ingredients, a `/mostra`, the lucky prize). The tags are the grammar's: `usabile` or none.
- * - Its cooldown names nobody: read in the private chat only, with its wait.
+ * - Its cooldown names nobody: read in the private chat, with its wait, and in a group when it
+ *   answers the owner's send (since 0.11.3: the adventure's queue paired it, `adventure-queue.ts`).
  * - Whatever else it says to the owner is no adventure's.
  *
  * - Its `/esporta` reply is a text file, every item the owner holds, under a caption that names
@@ -155,7 +156,8 @@ export function turnReading(learned: LearnedMessage, m: BotMessage): TurnReading
   }
   // A lucky adventure of the owner's it cannot read is theirs, and unread.
   if (lucky && mine) return { unread: true };
-  if (!m.private) return undefined;
+  // In a group, only the cooldown paired with the owner's send (since 0.11.3, `pairing.ts`).
+  if (!m.private && !(m.answers && ev.type === 'cooldown')) return undefined;
   if (ev.type === 'cooldown') {
     const wait = ev.remaining === undefined ? TURN_REST_MS : ev.remaining * 1000;
     const outcome: InventoryOutcome = {

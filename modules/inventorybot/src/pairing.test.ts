@@ -7,10 +7,13 @@ import {
 } from '@megabottron1999/turns/turn-parser.ts';
 import { describe, expect, it } from 'vitest';
 import { GROUP } from '#test/run.ts';
-import { answeredCommands, pairInventoryBot } from './pairing.ts';
+import { answeredCommands, namedIn, pairInventoryBot } from './pairing.ts';
 
 // Invented sentences (CLAUDE.md, "Game content"), with items of scripts/universe.md.
 const S = 'mentre conti le nuvole dal tetto del mulino ti cade in mano ';
+/** The adventure's cooldown, which names nobody (docs/bot-protocol.md §6.3). */
+const COOLDOWN =
+  'Troppo presto, devi riposare ancora per 20 minuti prima di poterti avventurare di nuovo.';
 const T = 1_000_000;
 /** The bot's fixed reply in a group that bans adventures, inventories and recipe lists. */
 const GROUP_RESTRICTED =
@@ -133,14 +136,49 @@ describe('pairInventoryBot', () => {
     none(`[W] @mario_r, ${S}una perla [C]!`);
     none('[N] @mario_r, prendi un biglietto!');
     none('[BAN] Sei stato bannato per: 2 ore. Motivazione: prova');
-    // Its cooldown names nobody.
-    none(
-      'Troppo presto, devi riposare ancora per 20 minuti prima di poterti avventurare di nuovo.'
-    );
+    // Its cooldown names nobody: none but as the adventure's queue paired it (below).
+    none(COOLDOWN);
     // The owner's, answering a command that is not the turn.
     none('@mario_r, non hai niente del genere');
     // A reply to a message the parser does not know; the owner's username not known yet.
     none(`@mario_r, ${S}una perla [C]!`, { replies: true });
     none(`@mario_r, ${S}una perla [C]!`, { self: undefined });
+  });
+
+  it("pairs a group's cooldown with the owner's turn the adventure's queue paired it with", () => {
+    const first = send(4_000);
+    const second = send(2_000);
+    const give = send(3_000, { command: '/dai', t: T - 2_000 });
+    const asked: [string, BotMessage][] = [];
+    /** The queue's decision: the second turn's time. */
+    const to = (chat: string, m: BotMessage) => {
+      asked.push([chat, m]);
+      return T - 2_000;
+    };
+    const m = msg(COOLDOWN);
+    expect(pairInventoryBot(m, [first, give, second], to)).toBe(second);
+    // Offered again, the same answer; answered, none.
+    expect(pairInventoryBot(m, [first, give, second], to)).toBe(second);
+    expect(asked).toEqual([
+      [GROUP, m],
+      [GROUP, m],
+    ]);
+    expect(pairInventoryBot(m, [first, { ...second, answered: true }], to)).toBeUndefined();
+    // No decision, or no send: none.
+    expect(pairInventoryBot(m, [first, second], () => undefined)).toBeUndefined();
+    expect(pairInventoryBot(m, [], to)).toBeUndefined();
+    // Not the cooldown: the queue is not asked.
+    asked.length = 0;
+    expect(pairInventoryBot(msg('Boh'), [first], to)).toBeUndefined();
+    expect(asked).toEqual([]);
+  });
+});
+
+describe('namedIn', () => {
+  it('names the player a group message answers, lowercased, but in a notice', () => {
+    expect(namedIn(`@Mario_R il cartografo, ${S}una perla [C]!`)).toBe('mario_r');
+    expect(namedIn("Complimenti @lucia_b, questa e' l'avventura FORTUNATA")).toBe('lucia_b');
+    expect(namedIn(`[W] @mario_r, ${S}una perla [C]!`)).toBeUndefined();
+    expect(namedIn(COOLDOWN)).toBeUndefined();
   });
 });

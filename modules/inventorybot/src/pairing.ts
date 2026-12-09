@@ -12,9 +12,11 @@
  *   `[N] ` or `[BAN] ` message (which answer no command in that group, §5), answers the oldest send
  *   still unanswered there of a command it answers, within the answer window: the turn for a drop
  *   (§6.1, §6.2, as `read.ts` reads it), and for a reply of a kind the parser publishes, the
- *   commands `answers.ts` declares it answers. A message that names nobody (the adventure's
- *   cooldown, §6.3), another player, or the owner when the account does not know their username yet,
- *   answers none.
+ *   commands `answers.ts` declares it answers. A message that names another player, or the owner
+ *   when the account does not know their username yet, answers none.
+ * - **The adventure's cooldown in a group** (§6.3) names nobody: it answers the owner's send the
+ *   adventure's queue paired it with, by the order of every player's `/avventura` there
+ *   (`adventure-queue.ts`, since 0.11.3), else none.
  */
 import { type Event } from '@inventorybottron/grammar';
 import {
@@ -54,17 +56,40 @@ export function answeredCommands(ev: Event): ReadonlySet<string> {
   );
 }
 
-/** The send of the owner's that a message of InventoryBot's answers, of its chat's `sends`. */
+/**
+ * The player a message of the bot's in a group answers by name (docs/bot-protocol.md §4), by
+ * username without `@`, lowercased: none for a notice (`[W] `, `[N] `, `[BAN] `, §5), which answers
+ * no command there, nor for a message that opens with no name.
+ */
+export function namedIn(text: string): string | undefined {
+  const t = text.normalize('NFC').trim();
+  return NOTICE.test(t) ? undefined : NAMED.exec(t)?.[1]?.toLowerCase();
+}
+
+/**
+ * The send of the owner's that a message of InventoryBot's answers, of its chat's `sends`. In a
+ * group, the adventure's cooldown, which names nobody, answers the send `cooldownTo` says, by its
+ * time: the one the adventure's queue paired it with (`adventure-queue.ts`, since 0.11.3), as
+ * decided when it was heard, so that the same message offered again pairs the same.
+ */
 export function pairInventoryBot(
   m: BotMessage,
-  sends: readonly KnownSend[]
+  sends: readonly KnownSend[],
+  cooldownTo: (chat: string, m: BotMessage) => number | undefined = () => undefined
 ): KnownSend | undefined {
   if (m.private) return firstInPrivate(m, sends);
   // The bot never replies in a group: a reply to a message the parser does not know is no answer.
   if (m.replies || m.self === undefined) return undefined;
-  const text = m.text.normalize('NFC').trim();
-  if (NOTICE.test(text)) return undefined;
-  if (NAMED.exec(text)?.[1]?.toLowerCase() !== m.self.toLowerCase()) return undefined;
+  const named = namedIn(m.text);
+  if (named === undefined) {
+    if (readReply(m.text, m.document?.text).ev.type !== 'cooldown') return undefined;
+    const chat = sends[0]?.chat;
+    const t = chat === undefined ? undefined : cooldownTo(chat, m);
+    return t === undefined
+      ? undefined
+      : sends.find((s) => !s.answered && TURN_COMMANDS.includes(s.command) && s.t === t);
+  }
+  if (named !== m.self.toLowerCase()) return undefined;
   const commands = answeredCommands(readReply(m.text, m.document?.text).ev);
   return sends.find(
     (s) => !s.answered && commands.has(s.command) && m.time - s.t <= ANSWER_WINDOW_MS

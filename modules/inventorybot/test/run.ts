@@ -37,9 +37,9 @@ const senderPlugin = definePlugin({
 });
 
 /**
- * The parser, its edge reading the group too; `documents`, what its store starts with. With
- * `sender`, a node (`SENDER`) whose live edge sends to the private chat with the bot; with
- * `state`, the `inventorybot-state` node on it.
+ * The parser, its edge reading the group too, from every sender; `documents`, what its store
+ * starts with. With `sender`, a node (`SENDER`) whose live edge sends to the private chat with the
+ * bot and to the group; with `state`, the `inventorybot-state` node on it.
  */
 export async function runParser(
   documents?: Record<string, unknown>,
@@ -65,16 +65,19 @@ export async function runParser(
       edges: [
         ...defaults.edges
           .filter((e) => e.from !== `${SENDER}.chat`)
-          .map((e) =>
-            e.to !== `${id}.chat` ? e : { ...e, reads: [...(e.reads as string[]), GROUP] }
-          ),
+          .map((e) => {
+            if (e.to !== `${id}.chat`) return e;
+            // From every sender: the adventure's queue hears every player's /avventura there.
+            const { senders: _, ...edge } = e as typeof e & { senders?: unknown };
+            return { ...edge, reads: [...(e.reads as string[]), GROUP] };
+          }),
         ...(o.sender === true
           ? [
               {
                 from: `${SENDER}.chat`,
                 to: `${TELEGRAM_USER}.chat`,
                 type: 'chat-out' as const,
-                sends: [DM],
+                sends: [DM, GROUP],
               },
             ]
           : []),
@@ -109,7 +112,30 @@ export async function runParser(
   /** A command of the owner's, in private unless it says otherwise. */
   const owner = (text: string, m: Partial<Heard> = {}): void =>
     account.hear({ chat: DM, senderUsername: OWNER, own: true, time: kit.clock.now(), text, ...m });
+  /** A message of another player's, `who`, in the group. */
+  const player = (who: string, text: string): void =>
+    account.hear({
+      chat: GROUP,
+      senderUsername: who,
+      time: kit.clock.now(),
+      id: String(n++),
+      text,
+    });
   /** Lets the hold of the bot's messages that pair with no send end (MegaBotTron1999's D248). */
   const holdOver = (): void => kit.runUntil(kit.clock.now() + HOLD_MS);
-  return { kit, account, bot, owner, read, act, events, replies, lines, outcomes, drift, holdOver };
+  return {
+    kit,
+    account,
+    bot,
+    owner,
+    player,
+    read,
+    act,
+    events,
+    replies,
+    lines,
+    outcomes,
+    drift,
+    holdOver,
+  };
 }

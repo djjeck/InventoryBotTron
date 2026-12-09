@@ -222,16 +222,17 @@ last command there (if within the turn parser's answer window), which it answers
 lists them, and a type check holds each schema to the grammar's event. One read from a message
 played back (missed while the instance was down, past the connector's grace: MegaBotTron1999's D83)
 carries `playback: true`, as the turns do, so that a state applies it and announces nothing of it.
-Only the private chat's replies are published, so every one is the owner's; the group's replies stay
-the turns'. The drops and the adventure's cooldown are the turns' alone, never also a reply's event.
-Until 0.6.0 the replies the state read were one event, `inventorybot.reply`, with the grammar's
-event inside. The `/esporta` reply is read from the text file its message carries (MegaBotTron1999's
-`Inbound.document`, D82, the turn parser's `BotMessage.document`), since 0.4.1: a whole listing for
-the state, and its items learned as an inventory's; a file that came without its text (`skipped`)
-leaves the caption alone, which tells nothing, and is logged with why. The module's
-[README](modules/inventorybot/README.md) is its event surface: every event and its fields, and the
-catalogue of the bot's replies that refuse a command (their reason, and whether the grammar
-recognises each), and the command answers built on it.
+Only the owner's replies are published: the private chat's, and, since 0.11.3, a group's that
+answers the owner's send, as the turn parser pairs it (published as it reads it, `query` the command
+it answers); the group's other replies stay unpublished. The drops and the adventure's cooldown are
+the turns' alone, never also a reply's event. Until 0.6.0 the replies the state read were one event,
+`inventorybot.reply`, with the grammar's event inside. The `/esporta` reply is read from the text
+file its message carries (MegaBotTron1999's `Inbound.document`, D82, the turn parser's
+`BotMessage.document`), since 0.4.1: a whole listing for the state, and its items learned as an
+inventory's; a file that came without its text (`skipped`) leaves the caption alone, which tells
+nothing, and is logged with why. The module's [README](modules/inventorybot/README.md) is its event
+surface: every event and its fields, and the catalogue of the bot's replies that refuse a command
+(their reason, and whether the grammar recognises each), and the command answers built on it.
 
 - **Its events answer the owner's commands** (since 0.9.0, `src/answers.ts`; MegaBotTron1999's
   command answers, its #59 and D98, which need its 0.1.21): the manifest's `answers`, the turn
@@ -255,11 +256,17 @@ recognises each), and the command answers built on it.
   group, a message that opens by naming the owner (`m.self`, by the protocol's §4 forms) and is no
   `[W] `, `[N] ` or `[BAN] ` message answers the oldest unanswered send there, within the answer
   window, of a command it answers (`answeredCommands`: the turn for a drop, `src/answers.ts`'s
-  declarations for a reply). The shell holds a message that answers no send up to `HOLD_MS` for a
-  send told late, so the plugin learns from each message as it is heard (its own handler or the turn
-  parser's reading, whichever comes first, `learnMessage`), tells the guesses it resolves and keeps
-  its own drop's guess then, and the turn parser reads the turn from what was learned
-  (`turnReading`) whenever it reads the message. Its tests let a hold end with `holdOver()`.
+  declarations for a reply); the adventure's cooldown in a group, which names nobody, is paired by
+  order since 0.11.3 (`src/adventure-queue.ts`, issue #3): the plugin hears each group message
+  before the turn parser (its connector wrapped) and the player's sends (`actions.sent`, wrapped),
+  keeps every player's `/avventura` there, and gives a cooldown the oldest command of a known player
+  (named by the bot in that chat) at most `COOLDOWN_WITHIN_MS` (5 s) before it, decided once so that
+  `pair` answers the same each time; it needs the group's edge to deliver every sender. The shell
+  holds a message that answers no send up to `HOLD_MS` for a send told late, so the plugin learns
+  from each message as it is heard (its own handler or the turn parser's reading, whichever comes
+  first, `learnMessage`), tells the guesses it resolves and keeps its own drop's guess then, and the
+  turn parser reads the turn from what was learned (`turnReading`) whenever it reads the message.
+  Its tests let a hold end with `holdOver()`.
 
 - **The parser resolves the owner's guesses** (since 0.7.0, `src/knowledge.ts`, `src/resolved.ts`):
   it keeps the owner's drops whose item it guessed (at most 50, in its `knowledge` document), and

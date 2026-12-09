@@ -314,6 +314,13 @@ Complimenti @mario_r, questa e' l'avventura FORTUNATA del giorno! Hai vinto: una
 in seconds (`remaining`), and the seconds of its smallest unit (`precision`), when the reply states
 it in this form.
 
+In a group, where it names nobody, whose it is follows from the order: the bot answers `/avventura`
+in the order the commands came (the group exports from 18 July 2021 on: one pair overtaken in 6,405
+sent at most 10 s apart, by different players; other commands overtake one another in 7–20% of
+pairs), and fast (99.6% of cooldowns within 2 s of their command). A bare `/avventura` from a sender
+the bot never answered goes unanswered almost always: other bots share the command, and some players
+are banned or not registered.
+
 ```text
 COOLDOWN = "Troppo presto, devi riposare ancora per" SP WAIT SP "prima di poterti avventurare di nuovo. Nelle /faq puoi trovare gruppi per scambiare oggetti e giocare con altri utenti! :P" EOT
 WAIT     = INT " minuti e " INT " secondi" | INT " secondi" | INT " minuti"

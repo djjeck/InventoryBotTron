@@ -116,6 +116,7 @@ Without `@`. Placeholders used in prose and comments (`@u`, `@username`) count a
 - lucia_b
 - mario_r
 - msx80 <!-- public: the game's author and admin, in the bot's own texts -->
+- QuestBot <!-- an invented bot, which shares the /avventura command -->
 - u
 - user
 - username

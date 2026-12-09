@@ -4,6 +4,7 @@ import {
   FakeConnector,
   fakeConnectorPlugin,
   GraphFile,
+  GUARD_AT,
   parseManifest,
   VirtualClock,
 } from '@megabottron1999/core';
@@ -15,13 +16,17 @@ import { describe, expect, it } from 'vitest';
 import { type z } from 'zod';
 import { KNOWLEDGE_DOC } from '#src/knowledge.ts';
 import { REPLY_KINDS, replyEvent } from '#src/replies.ts';
-import { DM, GROUP, MIN, OWNER, OWNER_ID, runParser, T0 } from '#test/run.ts';
+import { DM, GROUP, MIN, OWNER, OWNER_ID, runParser, SENDER, T0 } from '#test/run.ts';
 import { INVENTORYBOT_PARSER, inventorybotPlugin, plugins } from './inventorybot.ts';
 
 // Invented sentences (CLAUDE.md, "Game content"), with items of scripts/universe.md.
 const S = 'mentre conti le nuvole dal tetto del mulino ti cade in mano ';
 const COOLDOWN =
   'Troppo presto, devi riposare ancora per 20 minuti prima di poterti avventurare di nuovo. Nelle /faq puoi trovare gruppi per scambiare oggetti e giocare con altri utenti! :P';
+/** The bot's fixed reply in a group that bans adventures, inventories and recipe lists. */
+const GROUP_RESTRICTED =
+  'in questo gruppo non sono consentite avventure, inventari e liste di ricette.';
+const flush = () => new Promise((r) => setImmediate(r));
 
 describe('the inventorybot parser', () => {
   it('is the module’s one plugin, with the id, events and contract the graph names', () => {
@@ -167,12 +172,28 @@ describe('the inventorybot parser', () => {
     p.bot(`@lucia_b, ${refusal}`);
     p.holdOver();
     const answers = () => p.replies.filter((e) => e.type === 'inventorybot.reply');
+    const misses = () => p.replies.filter((e) => e.type === 'inventorybot.miss');
     expect(answers()).toEqual([]);
+    // Answering no send of the owner's, it is not published either.
+    expect(misses()).toEqual([]);
     // The owner's: it answers their turn, which it refuses, and the readiness records it.
     const mine = `@${OWNER}, ${refusal}`;
     p.bot(mine);
     expect(answers()).toMatchObject([
       { chat: GROUP, command: '/avventura', answer: { length: mine.length } },
+    ]);
+    // Theirs, so published as in private (since 0.11.3), its query the command it answers.
+    expect(misses()).toEqual([
+      {
+        type: 'inventorybot.miss',
+        t: p.kit.clock.now(),
+        instance: 'inventorybot',
+        chat: GROUP,
+        query: '/avventura',
+        self: OWNER,
+        selfId: OWNER_ID,
+        reply: 'group_restricted',
+      },
     ]);
     expect(p.events).toEqual([]);
     expect(
@@ -180,6 +201,105 @@ describe('the inventorybot parser', () => {
         path: 'readiness.commands./avventura.answer',
       })
     ).toEqual({ value: { t: p.kit.clock.now(), length: mine.length } });
+  });
+
+  it("settles the owner's send in a group with the fixed reply that names them: refused, never unanswered", async () => {
+    const p = await runParser(undefined, { sender: true, state: true });
+    const out = p.kit.core.outbox(`telegram:${OWNER}`).as(SENDER);
+    const mine = `@${OWNER}, ${GROUP_RESTRICTED}`;
+    for (let i = 0; i < GUARD_AT; i++) {
+      // As a shell player plays: sent through the outbox, then told to its state, which tells the
+      // parser (MegaBotTron1999's D141).
+      const r = await out.deliver(GROUP, '/avventura');
+      expect(r.outcome).toBe('sent');
+      expect(
+        await p.kit.core.controls.act('inventorybot-state', 'sent', {
+          chat: GROUP,
+          t: p.kit.clock.now(),
+          command: '/avventura',
+        })
+      ).toEqual({ output: undefined });
+      p.kit.runUntil(p.kit.clock.now() + 1000);
+      p.bot(mine);
+      await flush();
+      p.kit.runUntil(p.kit.clock.now() + 3 * MIN);
+      await flush();
+    }
+    // Each answered by the reply, published as the owner's; none unanswered.
+    expect(p.replies.filter((e) => e.type === 'inventorybot.miss')).toHaveLength(GUARD_AT);
+    const notices = p.kit.core.notices();
+    expect(notices.filter((n) => n.kind === 'unanswered')).toEqual([]);
+    // Refused for the group's restriction, each time: the core's retry-loop guard counts them.
+    expect(notices.filter((n) => n.kind === 'backoff')).toMatchObject([
+      { node: SENDER, detail: { chat: GROUP, command: '/avventura', reason: 'restricted' } },
+    ]);
+  });
+
+  it("pairs the owner's cooldown in a group by the order of the known players' /avventura there", async () => {
+    const p = await runParser(undefined, { state: true });
+    // The bot names both: they count from then on.
+    p.owner('/avventura', { chat: GROUP });
+    p.bot(`@${OWNER}, ${S}una perla [C]!`);
+    p.player('lucia_b', '/avventura');
+    p.bot(`@lucia_b, ${S}un sasso [C]!`);
+    p.kit.runUntil(T0 + 20 * MIN);
+    // A sender the bot never answered first, then a known player, her command to another bot, and
+    // the owner: the first cooldown is hers, the second theirs.
+    p.player('gino_x', '/avventura');
+    p.player('lucia_b', '/avventura');
+    p.player('lucia_b', '/avventura@QuestBot');
+    p.owner('/avventura', { chat: GROUP });
+    p.bot(COOLDOWN.replace('20 minuti', '11 minuti'));
+    p.bot(COOLDOWN);
+    p.holdOver();
+    expect(p.outcomes()).toEqual([
+      expect.objectContaining({ kind: 'gain', item: 'una perla' }),
+      { kind: 'nothing', bot: 'InventoryBot', reason: 'cooldown', retryMs: 20 * MIN },
+    ]);
+    expect(p.events[1]).toMatchObject({ chat: GROUP, answer: { length: COOLDOWN.length } });
+    // The readiness records the owner's "too soon", with the wait it states.
+    expect(
+      p.kit.core.controls.read('inventorybot-state', 'get', {
+        path: 'readiness.commands./avventura',
+      })
+    ).toMatchObject({
+      value: {
+        answer: { t: T0 + 20 * MIN, length: COOLDOWN.length },
+        readyAt: T0 + 40 * MIN,
+        why: 'it said too soon',
+      },
+    });
+    // Past 5 s, a cooldown pairs with nothing.
+    p.kit.runUntil(T0 + 30 * MIN);
+    p.owner('/avventura', { chat: GROUP });
+    p.kit.runUntil(T0 + 30 * MIN + 6_000);
+    p.bot(COOLDOWN);
+    p.holdOver();
+    expect(p.events).toHaveLength(2);
+  });
+
+  it("pairs a group's cooldown heard before the owner's send it answers, once that is told", async () => {
+    const p = await runParser();
+    p.owner('/avventura', { chat: GROUP });
+    p.bot(`@${OWNER}, ${S}una perla [C]!`);
+    p.kit.runUntil(T0 + 5 * MIN);
+    p.bot(COOLDOWN);
+    // Another message of the group meanwhile: the held cooldown is offered again, still no one's.
+    p.player('lucia_b', 'ciao');
+    expect(p.events).toHaveLength(1);
+    // A player's send, told late: the queue gives it the cooldown, and the parser pairs it so.
+    await p.act('sent', { chat: GROUP, t: p.kit.clock.now() - 10 });
+    expect(p.events[1]).toMatchObject({
+      chat: GROUP,
+      outcome: { reason: 'cooldown', retryMs: 20 * MIN },
+      answer: { length: COOLDOWN.length },
+    });
+    // A send to another bot, or in private, is none of the group's queue.
+    await p.act('sent', { chat: GROUP, t: p.kit.clock.now(), command: '/avventura@QuestBot' });
+    await p.act('sent', { chat: DM, t: p.kit.clock.now() });
+    p.bot(COOLDOWN);
+    p.holdOver();
+    expect(p.events).toHaveLength(2);
   });
 
   it('learns from what it reads, and is sure once it knows the item or the sentence', async () => {

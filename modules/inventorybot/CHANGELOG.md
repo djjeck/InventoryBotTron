@@ -3,6 +3,29 @@
 The module's version follows what it offers an instance (its plugin, the plugin's events, config and
 interface), not any repository's releases (InventoryBotTron's CLAUDE.md, "Versions").
 
+## 0.11.3 (2026-12-09)
+
+- **A fixed reply that answers the owner's send in a group is published** (issue #3, part A). The
+  parser published the bot's replies of the private chat only, so a reply in a group that its
+  pairing (0.11.1) paired with the owner's send (the group's restriction of 0.11.2, an error, …)
+  came out as the shell's `inventorybot.reply` alone, which no answer declares: a command a node
+  sent there through the outbox settled `unanswered`, and the owner was told so. Such a reply is the
+  owner's: it is now published as its kind, exactly as in private (`inventorybot.miss`, …, `chat`
+  the group, `query` the command it answers), as the turn parser reads it, so that the core settles
+  the send with it through the existing declarations, and `inventorybot-state` applies it as it does
+  a private one. A group's reply that answers no send of the owner's stays unpublished.
+- **The adventure's cooldown in a group is paired by order** (issue #3, part B,
+  `src/adventure-queue.ts`). Its "Troppo presto, devi riposare ancora per …" names nobody, so the
+  owner's `/avventura` it refused stayed unanswered. The parser now keeps, per group, every player's
+  `/avventura` the bot may answer (bare or addressed to it), each with its sender and time, from the
+  group's messages and the sends a player tells it, and gives a cooldown the oldest command of a
+  known player (one the bot has named in that chat, and whose last `/avventura` did not go
+  unanswered since) sent at most five seconds before it; the owner's, it answers their send, read as
+  a "too soon" with its wait, as in private, and the readiness records it. A drop takes its player's
+  oldest command. The order and the bounds were measured on group exports (the issue); the rule held
+  for 99.95–99.98% of 21.7k cooldowns. It needs the group's edge to deliver every sender (the
+  module's README). No event, field, config or interface changes.
+
 ## 0.11.2 (2026-12-09)
 
 - **The group's restriction answers the owner's command there.** The bot's reply in a group that
@@ -15,8 +38,8 @@ interface), not any repository's releases (InventoryBotTron's CLAUDE.md, "Versio
   send there of one of them (the shell's `inventorybot.reply`, with `command` and `answer`), and the
   readiness records the answer; another player's, or one naming nobody, answers none. Only the
   private chat's replies are published, so in a group it is still no declared answer event: a
-  command a node sent there through the outbox settles `unanswered`, as before. No event, field,
-  config or interface changes.
+  command a node sent there through the outbox settles `unanswered`, as before (until 0.11.3, which
+  publishes it). No event, field, config or interface changes.
 
 ## 0.11.1 (2026-12-08)
 

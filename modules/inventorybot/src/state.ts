@@ -11,8 +11,9 @@
  *   state's `resolved` event: the count moves from the guess to the item. The parser resolves; the
  *   state only records.
  * - **`inventorybot.<kind>`** (`src/replies.ts`, since 0.6.0): the grammar's event of a private
- *   reply, the owner's (`dm`, and their username when the account knows it), read with the command
- *   it answers. What the reply leaves
+ *   reply, or of a group's that answers the owner's send (since 0.11.3), the owner's (`dm`, and
+ *   their username when the account knows it), read with the command it answers. What the reply
+ *   leaves
  *   to its command is resolved as the bot resolves it, by the words of the command's argument
  *   (docs/bot-protocol.md §3): a `/usa`'s item among those held (else those seen), a craft's
  *   recipe among those listed or made.

@@ -9,8 +9,9 @@
  * - **What is published:** the kinds of `REPLY_KINDS`, read in the private chat with the bot, where
  *   every reply is the owner's: what lists, shows or moves their items, where they are, their
  *   Pakkomon, and the bot's fixed replies (`miss`: help, a refusal, a not-found) and an item's
- *   cooldown. Not another player's reply in a group: a group's replies stay the turns' (a drop
- *   addressed to the owner), so that every event of these kinds is the owner's.
+ *   cooldown. In a group, only one that answers the owner's send (since 0.11.3, as the turn parser
+ *   pairs it), so that every event of these kinds is the owner's; the group's other replies stay
+ *   unpublished, and its drops the turns'.
  * - **Not here:** an adventure drop and the adventure's cooldown, which are the owner's turns,
  *   `inventorybot.turn` (`turn.ts`): one event for each thing, never both. Nor what the grammar
  *   reads of no reply to the owner (a channel's card, a boss announced, a `/stats` of anyone, an old
@@ -22,7 +23,9 @@ import { z } from 'zod';
 
 /** The reply's context, beside the grammar's fields. */
 const context = {
-  chat: z.string().describe('The private chat with the bot'),
+  chat: z
+    .string()
+    .describe("The private chat with the bot, or a group where it answers the owner's command"),
   query: z
     .string()
     .nullable()
