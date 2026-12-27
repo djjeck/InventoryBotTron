@@ -417,6 +417,48 @@ describe('the inventorybot parser', () => {
     expect(p.outcomes()).toMatchObject([{ item: 'una perla', sure: true }]);
   });
 
+  it('tells the owner of the lines of a listing it could not read, once, and never played back', async () => {
+    const p = await runParser();
+    const caption = `Inventario di @${OWNER}, al 2026/11/06 12:00:00`;
+    const file = '1x\tun sasso\t[C]\r\n1x\tun dado di legno\t[X][?]\r\n2x\tuna perla\t[R]\r\n';
+    const document = { name: 'file.txt', mime: 'text/plain', size: 60, text: file };
+    p.owner('/esporta');
+    p.bot(caption, { chat: DM, document });
+    p.owner('/inventario');
+    p.bot(`@${OWNER}, possiedi:\n- un sasso [C] x1\n- una perla [R][?] x2`, {
+      chat: DM,
+      playback: true,
+    });
+    p.bot(`@${OWNER}, possiedi:\n- un sasso [C] x1`, { chat: DM });
+    expect(p.replies.map((e) => [e['query'], e['items'], e['unreadable']])).toEqual([
+      [
+        '/esporta',
+        [
+          expect.objectContaining({ name: 'un sasso' }),
+          expect.objectContaining({ name: 'una perla' }),
+        ],
+        1,
+      ],
+      ['/inventario', [expect.objectContaining({ name: 'un sasso' })], 1],
+      ['/inventario', [expect.objectContaining({ name: 'un sasso' })], undefined],
+    ]);
+    expect(p.kit.core.notices().filter((n) => n.kind === 'unreadable')).toEqual([
+      expect.objectContaining({
+        level: 'warning',
+        node: 'inventorybot',
+        text: "/esporta: InventoryBot's reply has 1 line the grammar could not read, skipped",
+        detail: { chat: DM, command: '/esporta', lines: ['1x\tun dado di legno\t[X][?]'] },
+      }),
+    ]);
+    // A listing past the answer window of the owner's last command: it answers none.
+    p.kit.runUntil(p.kit.clock.now() + 3 * MIN);
+    p.bot(`@${OWNER}, possiedi:\n- un sasso [C] [nuovo]\n- una perla [R][?] x2`, { chat: DM });
+    expect(p.kit.core.notices().filter((n) => n.kind === 'unreadable')[1]).toMatchObject({
+      text: "a listing: InventoryBot's reply has 2 lines the grammar could not read, skipped",
+      detail: { command: 'a listing' },
+    });
+  });
+
   it('marks a reply read from a message played back, as the turns are marked', async () => {
     const p = await runParser();
     p.owner('/inventario', { playback: true });

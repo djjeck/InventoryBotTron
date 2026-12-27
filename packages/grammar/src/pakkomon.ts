@@ -11,6 +11,7 @@ import {
   D,
   DOT,
   END,
+  HASH_TAG,
   itemName,
   parseDuration,
   RARITY,
@@ -100,9 +101,9 @@ export const WOUNDS: readonly string[] = [
   "e' a un passo dalla morte",
 ];
 
-// "NAME [R] [usabile]", the tags optional; some prizes carry one more tag ("[N][#]").
+// "NAME [R] [usabile]", the tags optional; some prizes carry `[#]` too ("[N][#]").
 const TAGGED_ITEM = rx(
-  `^(?<name>${DOT}+?)(?: \\[(?<r>${RARITY})\\])?(?:\\[#\\])?(?<u> \\[usabile\\])?$`
+  `^(?<name>${DOT}+?)(?: \\[(?<r>${RARITY})\\])?${HASH_TAG}(?<u> \\[usabile\\])?${HASH_TAG}$`
 );
 
 /** An item as a Pakkomon reply names it: name and tags, quantity 1. */

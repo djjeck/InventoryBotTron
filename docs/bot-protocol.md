@@ -49,8 +49,11 @@ ADDR      = PLAYER ( "," SP | SP )                      (* section 4 *)
 CODE      = capital-letter { digit } [ "+" ]            (* C, N+, L3, L11, M+ *)
 RARITY    = "[" CODE "]"
 USABLE    = "[usabile]"
+HASH      = "[#]"                                       (* section 2.2 *)
+TAGS      = RARITY [ HASH ] [ SP USABLE [ HASH ] ]
 NAME      = LINE                                        (* item name, article included *)
-ITEM_LINE = { SP } "-" [ SP ] NAME [ SP RARITY ] [ SP USABLE ] [ SP "x" INT ] { SP }
+ITEM_LINE = { SP } "-" [ SP ] NAME [ SP RARITY [ HASH ] ] [ SP USABLE [ HASH ] ] [ SP "x" INT ]
+            { SP }
 LOCATION  = LINE                                        (* preposition + place + emoji *)
 DURATION  = INT " giorni e " INT " ore" | INT " ore e " INT " minuti"
           | INT " minuti e " INT " secondi" | INT SP ( "giorni" | "ore" | "minuti" | "secondi" )
@@ -98,6 +101,12 @@ Every item carries a rarity code:
 - A level-`k` recipe usually produces an `Lk` item, but some recipes produce items of other rarities
   (`C`, `X`).
 - `[usabile]` after the rarity marks a usable item (2.6).
+- `[#]`, with no space before it, follows the rarity of some items, or their `[usabile]`: `[N][#]`,
+  `[U][#]`, `[X] [usabile][#]`. It shows wherever the item's tags do (a drop, the lucky adventure,
+  `/mostra`, a listing, the `/esporta` file, a Pakkomon's prize). **Its meaning is unconfirmed:** no
+  official text explains it; a player described such items as not (yet) published. The ones seen are
+  hand-made event prizes and a unique `U` item. The grammar reads the tag and keeps nothing of it:
+  the item's name never includes it.
 
 ### 2.3 Recipes
 
@@ -486,6 +495,13 @@ INVENTORY = ADDR "possiedi:" ( { NL ITEM_LINE } [ NL "e altre robe che non ci st
 ```
 
 - Each line gives the exact number owned.
+- A player-made name may span lines: a `- ` line that does not end as an item's starts it, and the
+  lines up to the one with the rarity continue it, with or without their own `-`.
+- A line that ends as an item's, in a bracketed tag or ` xN`, but whose tags the grammar does not
+  know is **unreadable**: skipped, never joined to the next line, and so are the lines of a name it
+  closes, or of one still open at the end. The inventory event counts them (`unreadable`, absent
+  when every line was read), and a reader of the player's state treats such a list as one cut short:
+  the items it lists are exact, the others unknown.
 - A list that would not fit in one message stops at about 4,000 characters and ends with
   `e altre robe che non ci stanno..`; the items left out are not identified.
 - `possiedi:` alone means the filter matched nothing; `un bel niente!` means the player owns nothing
@@ -515,6 +531,15 @@ Rarity arguments are case-insensitive: `c` lists the same items as `C`, `r+` as 
 - un Motocarro anni 70 [L3] x1
 - un grembiule da cuoco [R] x1
 - un candido fazzoletto [C] x14
+```
+
+Some items carry `[#]` after their tags (2.2), which names no part of the item:
+
+```bot-reply type=inventory query="/inventario" filtered=false truncated=false items.0.name="un fiorino ƒ" items.0.usable=true items.1.name="un dado di legno" items.1.rarity=U items.2.qty=5
+@mario_r, possiedi:
+- un fiorino ƒ [X] [usabile][#] x3
+- un dado di legno [U][#] x1
+- una perla [R] x5
 ```
 
 ```bot-reply type=inventory query="/inventario Oro" filtered=true items.1.name="una splendida statuetta di Torosco di quelle con la coda a spirale 🐲"
@@ -579,7 +604,7 @@ The file is UTF-8, with Windows line ends (CR LF), one line per item in the orde
 the name between two tabs (`TAB`) and nothing else:
 
 ```text
-FILE_LINE = INT "x" TAB NAME TAB RARITY [ SP USABLE ] CR LF
+FILE_LINE = INT "x" TAB NAME TAB TAGS CR LF
 ```
 
 So the file of the first `/inventario` example above reads, a tab where `→` stands:
@@ -591,6 +616,12 @@ So the file of the first `/inventario` example above reads, a tab where `→` st
 1x→un grembiule da cuoco→[R]
 14x→un candido fazzoletto→[C]
 ```
+
+A player-made name may span lines: a line that starts an item with no second tab starts it, and the
+next lines continue it up to the one with the tab before the tags, which closes it. A line with the
+three fields whose tags the grammar does not know is unreadable, as in a listing: skipped, and so is
+a name it closes, a name left open by a line that starts another item (which is read on its own),
+and one still open at the end. The event counts them in `unreadable`, as for a listing.
 
 A Telegram Desktop export holds the file only when made with its files (the wiki's
 [`telegram-export.md`](https://github.com/djjeck/InventoryBot-wiki/blob/main/docs/telegram-export.md)
@@ -1298,7 +1329,8 @@ Every reply example above is a block with the info string `bot-reply` and attrib
 - Whether an exact name wins over partial matches in lookups.
 - Whether `/collezioni` and `/inv2` take a filter, and how they answer an empty inventory.
 - How the `/esporta` file writes a player-made name with line breaks; the grammar reads a line that
-  starts an item without ending it as continued by the next ones, up to the one that ends it.
+  starts an item with no tags field as continued by the next ones, up to the one with its tags.
+- What `[#]` marks (2.2).
 - The current `/titolo` reply of a player who owns title-giving items.
 - What triggers the "ti serve per passare" notice (6.9); it can follow `/dai` and `/ricetta`
   replies.

@@ -75,11 +75,12 @@ const EVERY_ITEM = (): boolean => true;
 /**
  * Which unlisted items an inventory reply proves the player does not have: a predicate on item
  * names (every one for the `/esporta` file), or null when the reply says nothing about unlisted
- * items: it was truncated (or is one `/inv2` page of several), its command is unknown, it used the
- * "M" filter, which does not work in the bot, or it is a `/collezioni` or `/inv2` with an argument.
+ * items: it was truncated (or is one `/inv2` page of several), it has lines the grammar could not
+ * read (`unreadable`), which may hold any item, its command is unknown, it used the "M" filter,
+ * which does not work in the bot, or it is a `/collezioni` or `/inv2` with an argument.
  */
 export function inventoryScope(e: Listing, rarityOf: RarityOf): ((name: string) => boolean) | null {
-  if (e.type !== 'inventory' || e.truncated) return null;
+  if (e.type !== 'inventory' || e.truncated || (e.unreadable ?? 0) > 0) return null;
   if (e.exported) return EVERY_ITEM;
   if (e.query === null || e.query === undefined) return null;
   // /collezioni and /inv2 list everything; nothing is known of what they do with an argument.
@@ -107,7 +108,7 @@ export function inventoryScope(e: Listing, rarityOf: RarityOf): ((name: string) 
 
 /**
  * Whether an inventory reply lists the whole inventory (its scope is every item): the `/esporta`
- * file, or a complete listing with no filter.
+ * file, or a complete listing with no filter, every line of either read.
  */
 export function isWholeInventory(e: Listing): boolean {
   return inventoryScope(e, () => undefined) === EVERY_ITEM;

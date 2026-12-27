@@ -3,6 +3,24 @@
 The module's version follows what it offers an instance (its plugin, the plugin's events, config and
 interface), not any repository's releases (InventoryBotTron's CLAUDE.md, "Versions").
 
+## 0.12.0 (2026-12-27)
+
+- **The `[#]` tag no longer breaks a listing or the `/esporta` file** (issue #4, grammar 0.5.0). A
+  file line ending in `[X][#]` stopped the reading, and the state, taking the file for the whole
+  inventory, set every item after it to 0; a listing's `[U][#]` line merged with the next item's.
+  Both read every line now. Run `/esporta` once after updating to set the state right.
+- **A line the grammar cannot read is counted, and leaves the state alone.**
+  `inventorybot.inventory` carries `unreadable`, the number of lines it skipped (absent when it read
+  every line). Such a listing is no whole inventory: `inventorybot-state` sets the items it lists
+  and leaves the others as they were (state 0.2.1), its freshness a `delta`, not a `snapshot`, and
+  the parser forgets no guess for it.
+- **The owner is told.** For each of the owner's replies with such lines, never for one played back,
+  the parser raises the notice `unreadable`, a warning, which `owner-notice` tells: the command and
+  the number of lines skipped, and in its `detail` `{ chat, command, lines }`, the lines as the bot
+  wrote them, to report the new format.
+- Imports `@inventorybottron/grammar` `^0.5.0` and `@inventorybottron/state` `^0.2.1`: update the
+  three modules together.
+
 ## 0.11.3 (2026-12-09)
 
 - **A fixed reply that answers the owner's send in a group is published** (issue #3, part A). The

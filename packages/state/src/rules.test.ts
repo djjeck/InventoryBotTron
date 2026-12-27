@@ -4,6 +4,7 @@ import {
   inventoryScope,
   isFailedUse,
   isMine,
+  isWholeInventory,
   type Listing,
   nameKey,
   pakkomonOf,
@@ -55,6 +56,12 @@ describe('the rules', () => {
     expect(covered(null)).toBeNull();
     expect(covered(null, { exported: true })).toStrictEqual(['a', 'b', 'c', 'd', 'e']);
     expect(covered('/inventario', { truncated: true })).toBeNull();
+    // A line it could not read may hold any item: as a cut list, unlisted items stay as they were.
+    expect(covered('/inventario', { unreadable: 1 })).toBeNull();
+    expect(covered(null, { exported: true, unreadable: 2 })).toBeNull();
+    expect(covered('/inventario', { unreadable: 0 })).toStrictEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(isWholeInventory(listing(null, { exported: true }))).toBe(true);
+    expect(isWholeInventory(listing(null, { exported: true, unreadable: 1 }))).toBe(false);
     expect(inventoryScope({ type: 'cooldown' }, rarity)).toBeNull();
   });
 

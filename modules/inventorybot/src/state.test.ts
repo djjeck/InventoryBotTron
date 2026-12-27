@@ -147,6 +147,10 @@ describe('the freshness', () => {
     expect(freshness(inv('/inventario', { truncated: true }), ['inventory'])).toEqual({
       inventory: 'delta',
     });
+    // A whole listing with lines it could not read is a part of one.
+    expect(freshness(inv(null, { exported: true, unreadable: 1 }), ['inventory'])).toEqual({
+      inventory: 'delta',
+    });
     expect(freshness(inv(null), [])).toEqual({});
     expect(freshness(reply({ type: 'use' }, '/usa x'), ['inventory'])).toEqual({
       inventory: 'delta',

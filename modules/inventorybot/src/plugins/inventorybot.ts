@@ -28,11 +28,14 @@
  *   cooldown, one of the bot's fixed replies): published as its own event type,
  *   `inventorybot.<kind>`, the grammar's event read with the owner's last command there, which it
  *   answers, each with its own schema (since 0.6.0; until then all were one `inventorybot.reply`).
- *   The `/esporta` reply is read from the file its message carries, as a whole listing (since
- *   0.4.1); its caption alone tells nothing, and a file that came without its text is logged with
- *   why. A reply read from a message played back is marked `playback: true` (since 0.4.0), as the
- *   turn parser marks its turns: a state applies it and announces nothing of it. A turn's `gain`
- *   carries its drop's narrative (`raw`).
+ *   The `/esporta` reply is read from the file its message carries, as a whole listing when every
+ *   line of it was read; its caption alone tells nothing, and a file that came without its text is
+ *   logged with why. A reply read from a message played back is marked `playback: true` (since
+ *   0.4.0), as the turn parser marks its turns: a state applies it and announces nothing of it. A
+ *   turn's `gain` carries its drop's narrative (`raw`).
+ * - A listing of the owner's with lines the grammar could not read (`unreadable`, an item whose
+ *   tags it does not know) raises the notice `unreadable`, a warning, once per message and never
+ *   for one played back: the command, how many lines it skipped, and the lines in its `detail`.
  * - Its events answer the owner's commands (MegaBotTron1999's command answers, D98, since 0.9.0):
  *   the turn parser's `inventorybot.turn` the adventures, and the replies the other commands, as
  *   `src/answers.ts` declares. The core pairs an event with a command only while it hands the
@@ -66,7 +69,13 @@ import { AdventureQueue } from '#src/adventure-queue.ts';
 import { ANSWERS } from '#src/answers.ts';
 import { InventoryKnowledge, seedSchema } from '#src/knowledge.ts';
 import { namedIn, pairInventoryBot } from '#src/pairing.ts';
-import { type LearnedMessage, learnMessage, readStateReply, turnReading } from '#src/read.ts';
+import {
+  type LearnedMessage,
+  learnMessage,
+  readStateReply,
+  turnReading,
+  unreadableOf,
+} from '#src/read.ts';
 import { answerFields, REPLY_SCHEMAS, replyEvent, replyPayload } from '#src/replies.ts';
 import { RESOLVED_EVENT, resolvedPayload, resolvedSchema } from '#src/resolved.ts';
 import {
@@ -175,6 +184,21 @@ export const inventorybotPlugin: Plugin = {
       }
     };
     /**
+     * Tells the owner of the lines of their listing the grammar skipped (`unreadable`), once per
+     * message, with the lines themselves, so that they can report the format it does not know.
+     */
+    const tellUnreadable = (m: Inbound, query: string | null, exported: boolean): void => {
+      const lines = unreadableOf(m.text, query, m.document?.text);
+      const command = query ?? (exported ? '/esporta' : 'a listing');
+      const n = lines.length === 1 ? '1 line' : `${lines.length} lines`;
+      ctx.notice(
+        'unreadable',
+        `${command}: InventoryBot's reply has ${n} the grammar could not read, skipped`,
+        { chat: m.chat, command, lines },
+        { level: 'warning' }
+      );
+    };
+    /**
      * A reply of the bot's of a kind it publishes (`src/replies.ts`), as the owner's, read with the
      * command it answers (`query`), published as its kind: in private, every one; in a group, one
      * that answers the owner's send (since 0.11.3). Published as the core hands the parser the
@@ -183,6 +207,8 @@ export const inventorybotPlugin: Plugin = {
     const publishReply = (m: Inbound, query: string | null): void => {
       const reply = readStateReply(m.text, query, m.document?.text);
       if (reply === undefined) return;
+      if (reply.type === 'inventory' && (reply.unreadable ?? 0) > 0 && !m.playback)
+        tellUnreadable(m, query, reply.exported === true);
       // A whole inventory counts every drop before it, as whatever it was: a guess older than it is
       // never corrected after it, or its item would be counted twice (issue #1).
       if (isWholeInventory({ ...reply, query })) known.forget(m.time);

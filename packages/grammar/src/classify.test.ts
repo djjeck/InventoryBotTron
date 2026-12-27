@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import * as T from '#test/texts.ts';
-import { classify, itemFromLine, itemLines } from './classify.ts';
+import { classify, itemFromLine, itemLines, unreadableLines } from './classify.ts';
 import { type ItemLine } from './types.ts';
 
 function item(name: string, rarity: string | null = null, usable = false, qty = 1): ItemLine {
@@ -320,12 +320,13 @@ describe('inventory', () => {
     ]);
   });
 
-  it('an_unfinished_name_at_the_end_is_dropped', () => {
-    const e = fields(
-      '@aldo, possiedi:\n- un sasso [C] x2\n- una cornice con dentro',
-      '/inventario'
-    );
-    expect(e['items']).toStrictEqual([item('un sasso', 'C', false, 2)]);
+  it('an_unfinished_name_at_the_end_is_dropped_and_counted_unreadable', () => {
+    const t = '@aldo, possiedi:\n- un sasso [C] x2\n- una cornice con dentro';
+    expect(classify(t, '/inventario')).toMatchObject({
+      items: [item('un sasso', 'C', false, 2)],
+      unreadable: 1,
+    });
+    expect(unreadableLines(t, '/inventario')).toStrictEqual(['- una cornice con dentro']);
   });
 
   it('truncated', () => {
@@ -927,6 +928,174 @@ describe('the /esporta file', () => {
         item('un grembiule da cuoco', 'L2'),
       ],
     });
+  });
+});
+
+describe('the [#] tag', () => {
+  it('a_listing_reads_it_after_the_rarity_or_after_usabile_never_in_the_name', () => {
+    const t =
+      '@aldo, possiedi:\n' +
+      '- un sasso [C] x2\n' +
+      '- un dado di legno [U][#] x1\n' +
+      '- una perla [R] x5\n' +
+      '- un fiorino ƒ [X] [usabile][#] x3\n' +
+      '- una ghianda [N][#]';
+    expect(classify(t, '/inventario')).toStrictEqual({
+      type: 'inventory',
+      filtered: false,
+      truncated: false,
+      items: [
+        item('un sasso', 'C', false, 2),
+        item('un dado di legno', 'U'),
+        item('una perla', 'R', false, 5),
+        item('un fiorino ƒ', 'X', true, 3),
+        item('una ghianda', 'N'),
+      ],
+    });
+    expect(itemFromLine('- una perla [C][#] x4')).toStrictEqual(item('una perla', 'C', false, 4));
+  });
+
+  it('the_esporta_file_reads_it', () => {
+    const file =
+      '1x\tun sasso\t[C]\r\n' +
+      '1x\tun dado di legno\t[X][#]\r\n' +
+      '2x\tun fiorino ƒ\t[X] [usabile][#]\r\n' +
+      '3x\tuna ghianda\t[N]\r\n';
+    expect(
+      classify('Inventario di @mario_r, al 2026/10/26 20:56:57', '/esporta', file)
+    ).toStrictEqual({
+      type: 'inventory',
+      filtered: false,
+      truncated: false,
+      items: [
+        item('un sasso', 'C'),
+        item('un dado di legno', 'X'),
+        item('un fiorino ƒ', 'X', true, 2),
+        item('una ghianda', 'N', false, 3),
+      ],
+      exported: true,
+    });
+  });
+
+  it('a_drop_a_show_a_card_a_use_and_the_lucky_adventure_read_it', () => {
+    expect(classify('@aldo, nel bosco trovi un dado di legno [N][#]!', null)).toMatchObject({
+      type: 'drop',
+      raw: 'nel bosco trovi un dado di legno',
+      rarity: 'N',
+      usable: false,
+    });
+    expect(classify('@aldo, nel bosco trovi un fiorino ƒ [X] [usabile][#]!', null)).toMatchObject({
+      raw: 'nel bosco trovi un fiorino ƒ',
+      rarity: 'X',
+      usable: true,
+    });
+    expect(
+      classify('@aldo, mostri orgogliosamente di possedere 2x una perla [C][#]', '/mostra perla')
+    ).toStrictEqual({ type: 'show', qty: 2, item: 'una perla', rarity: 'C', usable: false });
+    expect(
+      fields('@aldo una perla [U][#] al momento non ti serve in nessuna ricetta.', null)
+    ).toMatchObject({ type: 'item_info', item: 'una perla', rarity: 'U' });
+    expect(
+      fields(
+        '@aldo, oggi è la tua avventura FORTUNATA del giorno! Hai vinto: un trifoglio di latta [C][#]!',
+        null
+      )
+    ).toMatchObject({ kind: 'lucky', item: 'un trifoglio di latta', rarity: 'C' });
+    expect(
+      fields(
+        '@mario_r, scuoti il barattolo e sorpresa! Ottieni: una perla [R][#]!',
+        '/usa barattolo'
+      )
+    ).toMatchObject({ type: 'use', items: [item('una perla', 'R')] });
+    expect(
+      fields(
+        "@mario_r, lanci la tua Sfera Frullo, si apre a mezz'aria ed esce un Pakkomon di nome Brumolo 👻 [X] [usabile][#]!",
+        '/usa sfera'
+      )
+    ).toMatchObject({ items: [item('un Pakkomon di nome Brumolo 👻', 'X', true)] });
+  });
+});
+
+describe('unreadable lines', () => {
+  const CAPTION = 'Inventario di @mario_r, al 2026/10/26 20:56:57';
+
+  it('a_file_line_whose_tags_are_not_read_is_skipped_and_counted', () => {
+    const file =
+      '1x\tun sasso\t[C]\n' +
+      '1x\tun dado di legno\t[X][?]\n' +
+      '2x\tuna perla\t[R]\n' +
+      '3x\tuna ghianda\t[N]\n';
+    expect(classify(CAPTION, '/esporta', file)).toStrictEqual({
+      type: 'inventory',
+      filtered: false,
+      truncated: false,
+      items: [
+        item('un sasso', 'C'),
+        item('una perla', 'R', false, 2),
+        item('una ghianda', 'N', false, 3),
+      ],
+      unreadable: 1,
+      exported: true,
+    });
+    expect(unreadableLines(CAPTION, '/esporta', file)).toStrictEqual([
+      '1x\tun dado di legno\t[X][?]',
+    ]);
+    expect(unreadableLines(CAPTION, '/esporta')).toStrictEqual([]);
+  });
+
+  it('a_new_item_ends_a_name_left_open_which_is_unreadable', () => {
+    const file =
+      '2x\tuna cornice con dentro\n- 🖼\n' +
+      '1x\tun sasso\t[C]\n' +
+      '2x\tuna cornice\nun tappetino con scritto Benvenuti\t[S][?]\n' +
+      '3x\tuna ghianda\t[N]\n' +
+      '1x\tun nastro da pacchi\n';
+    expect(classify(CAPTION, '/esporta', file)).toMatchObject({
+      items: [item('un sasso', 'C'), item('una ghianda', 'N', false, 3)],
+      unreadable: 5,
+    });
+    expect(unreadableLines(CAPTION, '/esporta', file)).toStrictEqual([
+      '2x\tuna cornice con dentro',
+      '- 🖼',
+      '2x\tuna cornice',
+      'un tappetino con scritto Benvenuti\t[S][?]',
+      '1x\tun nastro da pacchi',
+    ]);
+  });
+
+  it('a_listing_line_whose_tags_are_not_read_merges_with_nothing', () => {
+    const t =
+      '@aldo, possiedi:\n' +
+      '- un sasso [C] x2\n' +
+      '- un dado di legno [U][?] x1\n' +
+      '- una perla [R] x5\n' +
+      '- una ghianda [N] [nuovo]\n' +
+      '- una cornice con dentro\n' +
+      '- 🖼\n' +
+      'un tappetino con scritto Benvenuti [S][?] x1\n' +
+      '- un nastro da pacchi [C] x3';
+    expect(classify(t, '/inventario')).toStrictEqual({
+      type: 'inventory',
+      filtered: false,
+      truncated: false,
+      items: [
+        item('un sasso', 'C', false, 2),
+        item('una perla', 'R', false, 5),
+        item('un nastro da pacchi', 'C', false, 3),
+      ],
+      unreadable: 5,
+    });
+    expect(unreadableLines(t, '/inventario')).toStrictEqual([
+      '- un dado di legno [U][?] x1',
+      '- una ghianda [N] [nuovo]',
+      '- una cornice con dentro',
+      '- 🖼',
+      'un tappetino con scritto Benvenuti [S][?] x1',
+    ]);
+  });
+
+  it('a_reply_of_no_inventory_has_none', () => {
+    expect(unreadableLines('@aldo, nel bosco trovi una ghianda [C]!', null)).toStrictEqual([]);
   });
 });
 

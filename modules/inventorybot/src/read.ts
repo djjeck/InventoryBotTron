@@ -18,12 +18,13 @@
  *
  * - Its `/esporta` reply is a text file, every item the owner holds, under a caption that names
  *   them (docs/bot-protocol.md §6.8): read with its file, which MegaBotTron1999's Telegram
- *   connectors download (its D82), as a whole listing; without it, the caption tells nothing.
+ *   connectors download (its D82), as a whole listing when every line of it was read; without it,
+ *   the caption tells nothing.
  *
  * The bot writes some accented letters decomposed, so the text is read in its composed form (NFC),
  * and the items are kept in it.
  */
-import { classify, type Event } from '@inventorybottron/grammar';
+import { classify, type Event, unreadableLines } from '@inventorybottron/grammar';
 import { type BotMessage, type TurnReading } from '@megabottron1999/turns/turn-parser.ts';
 import { type InventoryKnowledge } from './knowledge.ts';
 import { isReplyKind, type ReplyKind } from './replies.ts';
@@ -192,4 +193,12 @@ export function readStateReply(
   // The /esporta caption whose file did not come: nothing is read of it.
   if (ev.type === 'miss' && ev.reply === 'inventory_file') return undefined;
   return isReplyKind(ev.type) ? (ev as Event & { type: ReplyKind }) : undefined;
+}
+
+/**
+ * The lines of an inventory reply, read as `readStateReply` reads it, that the grammar skipped
+ * (its event's `unreadable`), as written: for the owner to report a format it does not know.
+ */
+export function unreadableOf(text: string, query: string | null, file?: string | null): string[] {
+  return unreadableLines(text.normalize('NFC').trim(), query, fileText(file));
 }

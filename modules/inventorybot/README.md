@@ -146,6 +146,20 @@ fixed replies naming the owner that answer it: the group's restriction, an error
 What the grammar reads of no reply to the owner (a channel's card, a boss announced, a `/stats`, an
 older format) is not published either.
 
+### Lines it could not read: `unreadable`
+
+A listing's line, or a line of the `/esporta` file, that holds an item whose tags the grammar does
+not know (a tag the bot added since) is skipped, never joined to its neighbours: its item is not
+among `items`, and `inventorybot.inventory` carries their number, `unreadable`, absent when every
+line was read. Such a listing is no whole inventory: the state sets the items it lists, and leaves
+the others as they were, as for a list cut short; the parser forgets no guess for it.
+
+The owner is told: for each message of theirs with such lines, never for one played back, the parser
+raises the notice `unreadable`, a `warning` (MegaBotTron1999's `ctx.notice`, which its
+`owner-notice` tells), its text the command and how many lines it skipped
+(`/esporta: InventoryBot's reply has 1 line the grammar could not read, skipped`), its `detail`
+`{ chat, command, lines }`, the lines as the bot wrote them, for the owner to report the new format.
+
 ## The state's events
 
 The `inventorybot-state` node applies the turns, the private replies and the corrections, and

@@ -197,6 +197,30 @@ describe('the inventorybot-state node', () => {
     await run.core.stop();
   });
 
+  it('reads every line of an export it can, and zeroes nothing when it skipped one', async () => {
+    const run = await bootState(dir);
+    await run.owner('/inventario');
+    await run.bot(`@${OWNER}, possiedi:\n- un sasso [C] x2\n- una ghianda [N] x3`);
+    run.clock.advance(MIN);
+    await run.owner('/esporta');
+    const text =
+      '1x\tun sasso\t[C]\r\n' +
+      '1x\tun dado di legno\t[X][#]\r\n' +
+      '1x\tun fiorino ƒ\t[X][?]\r\n' +
+      '4x\tuna perla\t[R]\r\n';
+    await run.bot(`Inventario di @${OWNER}, al 2026/11/06 12:01:00`, {
+      document: { name: 'file.txt', mime: 'text/plain', size: 80, text },
+    });
+    // The `[#]` line is read; the one it could not read leaves what it may hold as it was.
+    expect(held(run)).toEqual({
+      'un sasso': 1,
+      'un dado di legno': 1,
+      'una perla': 4,
+      'una ghianda': 3,
+    });
+    await run.core.stop();
+  });
+
   it('takes the pending drops out of a state kept before 0.7.0', async () => {
     const first = await bootState(dir);
     await first.bot(`@${OWNER}, ${S}un sasso [C]!`);

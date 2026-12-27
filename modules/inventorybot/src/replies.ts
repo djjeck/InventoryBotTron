@@ -64,6 +64,10 @@ const KINDS = {
       filtered: z.boolean(),
       truncated: z.boolean(),
       items: z.array(itemLine),
+      unreadable: z
+        .number()
+        .optional()
+        .describe('Lines of an item it could not read, skipped; absent when it read every line'),
       exported: z.literal(true).optional(),
     }),
     'A listing of the owner’s items: an /inventario, a /collezioni, an /inv2 page, or the /esporta file (exported)',

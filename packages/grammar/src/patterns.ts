@@ -24,6 +24,13 @@ export const rx = (src: string, flags = ''): RegExp => new RegExp(src, 'u' + fla
 /** A rarity code: `C`, `N+`, `L3`, `X`. */
 export const RARITY = `[A-Z]${D}*\\+?`;
 
+/**
+ * The `[#]` tag some items carry, written with no space right after the rarity or after
+ * `[usabile]` (`[N][#]`, `[X] [usabile][#]`), optional: read wherever the tags are, never part of
+ * the name. What it means is unconfirmed (docs/bot-protocol.md 2.2), so nothing keeps it.
+ */
+export const HASH_TAG = '(?:\\[#\\])?';
+
 const DURATION_PART = rx(`^(${D}+) (giorn[oi]|or[ae]|minut[oi]|second[oi])$`);
 const UNIT_SECONDS: Readonly<Record<string, number>> = {
   giorn: 86400,

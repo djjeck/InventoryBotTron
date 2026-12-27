@@ -35,7 +35,7 @@ export const inventory = (
   items: ItemLine[],
   min = 0,
   query = '/inventario',
-  o: { filtered?: boolean; truncated?: boolean; exported?: true } = {}
+  o: { filtered?: boolean; truncated?: boolean; unreadable?: number; exported?: true } = {}
 ): StateEvent =>
   dm(
     {
@@ -43,6 +43,7 @@ export const inventory = (
       filtered: o.filtered ?? query !== '/inventario',
       truncated: o.truncated ?? false,
       items,
+      ...(o.unreadable === undefined ? {} : { unreadable: o.unreadable }),
       ...(o.exported ? { exported: true as const } : {}),
     },
     min,

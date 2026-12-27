@@ -21,6 +21,7 @@ import {
   END,
   GIFT,
   GIVE,
+  HASH_TAG,
   itemName,
   parseDuration,
   RARITY,
@@ -53,7 +54,7 @@ export const INVENTORY_LIST_COMMANDS: readonly string[] = ['/collezioni', '/inv2
 // "- un tubetto di colla verde [N] [usabile] x3" (the leading "- " may lack the space; any
 // whitespace may stand before the tags)
 const ITEM_LINE = rx(
-  `^${S}*-${S}?(?<name>${DOT}+?)(?:${S}+\\[(?<rarity>${RARITY})\\])?(?<usable>${S}+\\[usabile\\])?(?:${S}+x(?<qty>${D}+))?${S}*${END}`
+  `^${S}*-${S}?(?<name>${DOT}+?)(?:${S}+\\[(?<rarity>${RARITY})\\]${HASH_TAG})?(?:(?<usable>${S}+\\[usabile\\])${HASH_TAG})?(?:${S}+x(?<qty>${D}+))?${S}*${END}`
 );
 
 /** Named groups of a match; groups that did not take part are undefined. */
@@ -234,7 +235,7 @@ const cOldFormat: Classifier = (t, q) => {
 
 // "lanci la tua ITEM, si apre a mezz'aria ed esce un Pakkomon di nome NAME [R]!"
 const PAKKOMON_SPHERE = rx(
-  `${ADDR}lanci la tua (?<item>${DOT}+?), si apre a mezz'aria ed esce (?<name>un Pakkomon di nome ${DOT}+?) \\[(?<r>${RARITY})\\](?<u> \\[usabile\\])?!?${S}*${END}`
+  `${ADDR}lanci la tua (?<item>${DOT}+?), si apre a mezz'aria ed esce (?<name>un Pakkomon di nome ${DOT}+?) \\[(?<r>${RARITY})\\]${HASH_TAG}(?<u> \\[usabile\\])?${HASH_TAG}!?${S}*${END}`
 );
 
 /**
@@ -352,7 +353,7 @@ const cCraft: Classifier = (t) => {
 
 // Until September 2017 the recipe list had no final full stop.
 const ITEM_INFO = rx(
-  `${ADDR}(?<name>${DOT}+?) \\[(?<rarity>${RARITY})\\](?<usable> \\[usabile\\])? al momento ` +
+  `${ADDR}(?<name>${DOT}+?) \\[(?<rarity>${RARITY})\\]${HASH_TAG}(?<usable> \\[usabile\\])?${HASH_TAG} al momento ` +
     `(?:ti serve nelle ricette: (?<recipes>${DOT}+?)\\.?|non ti serve in nessuna ricetta\\.)${S}*${END}`
 );
 const NE_HAI = rx(`^Ne hai (${D}+)\\.`);
@@ -404,47 +405,67 @@ const cTitle: Classifier = (t) => {
 };
 
 /** The rarity tags that end an inventory line, after the name: " [N] [usabile] x3". */
-const LINE_TAGS = rx(`${S}\\[${RARITY}\\](?:${S}+\\[usabile\\])?(?:${S}+x${D}+)?${S}*${END}`);
+const LINE_TAGS = rx(
+  `${S}\\[${RARITY}\\]${HASH_TAG}(?:${S}+\\[usabile\\]${HASH_TAG})?(?:${S}+x${D}+)?${S}*${END}`
+);
+/** A listing line that ends as an item's does, in a bracketed tag or a quantity, read or not. */
+const LINE_TAGGED = rx(`(?:\\]|${S}x${D}+)${S}*${END}`);
+
+/** The items of an inventory, and the lines of one the grammar could not read, as written. */
+export interface InventoryReading {
+  items: ItemLine[];
+  unreadable: string[];
+}
+
+/** `pending`, a reading's lines still open at its end, without the blank lines that end it. */
+function unfinished(pending: readonly string[]): string[] {
+  const out = [...pending];
+  while (out.length > 0 && stripWs(out.at(-1) as string) === '') out.pop();
+  return out;
+}
 
 /**
  * The items of an inventory, whose every line carries a rarity. A player-made item's
- * name may span lines: a `- ` line without a rarity starts it, and the lines up to the
- * one with the rarity (with or without their own `-`) continue it. An unfinished name
- * at the end (a truncated list) is dropped.
+ * name may span lines: a `- ` line that does not end as an item's starts it, and the lines
+ * up to the one with the rarity (with or without their own `-`) continue it. A line that
+ * ends as an item's (`LINE_TAGGED`) but whose tags are not read is unreadable: skipped, and
+ * with it the lines of a name it closes. So is a name still open at the end.
  */
-export function inventoryItems(lines: readonly string[]): ItemLine[] {
-  const out: ItemLine[] = [];
+export function inventoryReading(lines: readonly string[]): InventoryReading {
+  const items: ItemLine[] = [];
+  const unreadable: string[] = [];
   let pending: string[] | null = null;
   for (const l of lines) {
     if (pending === null) {
       if (!stripStartWs(l).startsWith('-')) continue;
-      if (!LINE_TAGS.test(l)) {
-        pending = [l];
-        continue;
-      }
-      const it = itemFromLine(l);
-      if (it) out.push(it);
+      if (LINE_TAGS.test(l)) {
+        const it = itemFromLine(l);
+        if (it) items.push(it);
+      } else if (LINE_TAGGED.test(l)) unreadable.push(l);
+      else pending = [l];
       continue;
     }
     pending.push(l);
-    if (!LINE_TAGS.test(l)) continue;
+    if (!LINE_TAGS.test(l)) {
+      if (LINE_TAGGED.test(l)) {
+        unreadable.push(...pending);
+        pending = null;
+      }
+      continue;
+    }
     // One line of the whole: the name keeps its line breaks.
     const first = stripStartWs(pending[0] as string).slice(1);
     const it = itemFromLine(`- ${[first, ...pending.slice(1)].join('\u0000')}`);
     pending = null;
-    if (it) out.push({ ...it, name: itemName(it.name.replaceAll('\u0000', '\n')) });
+    if (it) items.push({ ...it, name: itemName(it.name.replaceAll('\u0000', '\n')) });
   }
-  return out;
+  if (pending !== null) unreadable.push(...unfinished(pending));
+  return { items, unreadable };
 }
 
 /** The header of an /inv2 page: "possiedi (pg 2/5):". */
 const INVENTORY_PAGE = rx(`possiedi \\(pg (?<n>${D}+)/(?<of>${D}+)\\):`);
 
-/**
- * /inventario ("possiedi:"), /collezioni ("ecco i tuoi oggetti in ordine di quantità:") and
- * a page of /inv2 ("possiedi (pg N/M):"), which shows every item only when it is the one page.
- * A machine's /usa gives the /collezioni listing too: that is a use (cUse, NOT_RECEIVED).
- */
 /** The caption of the /esporta file: "Inventario di @u, al 2026/10/26 20:56:57" (UTC). */
 const INVENTORY_FILE = rx(
   `^Inventario di @${W}+${DOT}*?, al ${D}{4}/${D}{2}/${D}{2} ${D}{2}:${D}{2}:${D}{2}${S}*${END}`
@@ -452,50 +473,95 @@ const INVENTORY_FILE = rx(
 
 /** A line of the /esporta file: "3x<TAB>un fiorino ƒ<TAB>[X] [usabile]". */
 const FILE_LINE = rx(
-  `^(?<qty>${D}+)x\\t(?<name>[^\\t]+)\\t\\[(?<rarity>${RARITY})\\](?<usable> \\[usabile\\])?${S}*$`
+  `^(?<qty>${D}+)x\\t(?<name>[^\\t]+)\\t\\[(?<rarity>${RARITY})\\]${HASH_TAG}(?:(?<usable> \\[usabile\\])${HASH_TAG})?${S}*$`
 );
+/** A line that starts an item of the file: its quantity, then a tab. */
 const FILE_LINE_START = rx(`^${D}+x\\t`);
+/** A line with the file's three fields, quantity, name and tags, read or not. */
+const FILE_LINE_FIELDS = rx(`^${D}+x\\t[^\\t]*\\t`);
 
-/**
- * The items of the /esporta file, a line each. A player-made name may span lines: a line
- * that starts an item without ending it is joined with the next ones up to the one that
- * ends it. Lines of no item are skipped.
- */
-export function inventoryFileItems(file: string): ItemLine[] {
-  const out: ItemLine[] = [];
-  let pending: string | null = null;
-  for (const l of file.split('\n')) {
-    const line: string = pending === null ? l : `${pending}\n${l}`;
-    const m = FILE_LINE.exec(line);
-    if (m) {
-      const g = groups(m);
-      out.push({
-        name: itemName(g['name'] as string),
-        rarity: g['rarity'] as string,
-        usable: Boolean(g['usable']),
-        qty: parseDecimalInt(g['qty'] as string),
-      });
-      pending = null;
-    } else pending = pending !== null || FILE_LINE_START.test(l) ? line : null;
-  }
-  return out;
+/** An item of the file, from its line's match. */
+function fileItem(m: RegExpExecArray): ItemLine {
+  const g = groups(m);
+  return {
+    name: itemName(g['name'] as string),
+    rarity: g['rarity'] as string,
+    usable: Boolean(g['usable']),
+    qty: parseDecimalInt(g['qty'] as string),
+  };
 }
 
-const cInventory: Classifier = (t, q) => {
+/**
+ * The items of the /esporta file, a line each. A line with the three fields whose tags are not
+ * read is unreadable: skipped. A player-made name may span lines: a line that starts an item
+ * with no tags field starts it, and the next ones continue it up to the one with the tags field,
+ * which closes it, read or unreadable as a whole. A line that starts an item while a name is open
+ * leaves the open lines unreadable, and is read on its own; so are the lines still open at the
+ * end. Lines of no item are skipped.
+ */
+export function inventoryFileReading(file: string): InventoryReading {
+  const items: ItemLine[] = [];
+  const unreadable: string[] = [];
+  let pending: string[] | null = null;
+  for (const l of file.split('\n')) {
+    if (pending !== null && FILE_LINE_START.test(l)) {
+      unreadable.push(...pending);
+      pending = null;
+    }
+    if (pending !== null) {
+      pending.push(l);
+      if (!l.includes('\t')) continue;
+      const m = FILE_LINE.exec(pending.join('\n'));
+      if (m) items.push(fileItem(m));
+      else unreadable.push(...pending);
+      pending = null;
+      continue;
+    }
+    const m = FILE_LINE.exec(l);
+    if (m) items.push(fileItem(m));
+    else if (FILE_LINE_FIELDS.test(l)) unreadable.push(l);
+    else if (FILE_LINE_START.test(l)) pending = [l];
+  }
+  if (pending !== null) unreadable.push(...unfinished(pending));
+  return { items, unreadable };
+}
+
+/** The lines after the header of a listing, or null if `t` is none. */
+function listingLines(t: string, q: Query): { lines: string[]; truncated: boolean } | null {
   const lines = t.split('\n');
   const head = lines[0] as string;
   const page = INVENTORY_PAGE.exec(head);
   const byQuantity = head.includes('ecco i tuoi oggetti in ordine di quantità:');
   if (!head.includes('possiedi:') && !(byQuantity && !isUseQuery(q)) && !page) return null;
-  const unfiltered = [...INVENTORY_COMMANDS, ...INVENTORY_LIST_COMMANDS];
   return {
-    type: 'inventory',
-    filtered: q !== null && !unfiltered.includes(q.toLowerCase()),
+    lines: lines.slice(1),
     // Long inventories are cut off by the bot with "e altre robe che non ci stanno.."
     truncated:
       t.includes('altre robe che non ci stanno') ||
       (page !== null && parseDecimalInt(groups(page)['of'] as string) !== 1),
-    items: inventoryItems(lines.slice(1)),
+  };
+}
+
+/** The `unreadable` field of an inventory event: the number of lines skipped, none at 0. */
+const unreadableField = (r: InventoryReading): { unreadable?: number } =>
+  r.unreadable.length > 0 ? { unreadable: r.unreadable.length } : {};
+
+/**
+ * /inventario ("possiedi:"), /collezioni ("ecco i tuoi oggetti in ordine di quantità:") and
+ * a page of /inv2 ("possiedi (pg N/M):"), which shows every item only when it is the one page.
+ * A machine's /usa gives the /collezioni listing too: that is a use (cUse, NOT_RECEIVED).
+ */
+const cInventory: Classifier = (t, q) => {
+  const listing = listingLines(t, q);
+  if (listing === null) return null;
+  const unfiltered = [...INVENTORY_COMMANDS, ...INVENTORY_LIST_COMMANDS];
+  const reading = inventoryReading(listing.lines);
+  return {
+    type: 'inventory',
+    filtered: q !== null && !unfiltered.includes(q.toLowerCase()),
+    truncated: listing.truncated,
+    items: reading.items,
+    ...unreadableField(reading),
   };
 };
 
@@ -716,7 +782,9 @@ const cGift: Classifier = (t) => {
   };
 };
 
-const DROP = rx(`(?<pre>[\\s\\S]*) \\[(?<r>${RARITY})\\](?<u> \\[usabile\\])?!?${S}*${END}`);
+const DROP = rx(
+  `(?<pre>[\\s\\S]*) \\[(?<r>${RARITY})\\]${HASH_TAG}(?<u> \\[usabile\\])?${HASH_TAG}!?${S}*${END}`
+);
 
 const cDrop: Classifier = (t) => {
   // Adventure drops end with "<item> [R]!" or "<item> [R] [usabile]!" (the "!" is
@@ -741,7 +809,7 @@ const cDrop: Classifier = (t) => {
 // what a use leaves "addosso", the Pakkomon that "esce" from a sphere, and "… ci trovi
 // dentro 22 monete d'oro!" or "Trovi 22 monete d'oro!" (gold coins, the only counted
 // form). A name never holds a quote: such a text is a message players wrote.
-const ITEM_END = `(?<name>[^\\n"]+?)(?: \\[(?<rarity>${RARITY})\\])?(?<usable> \\[usabile\\])?(?: x(?<qty>${D}+))?[!.]?${S}*${END}`;
+const ITEM_END = `(?<name>[^\\n"]+?)(?: \\[(?<rarity>${RARITY})\\]${HASH_TAG})?(?:(?<usable> \\[usabile\\])${HASH_TAG})?(?: x(?<qty>${D}+))?[!.]?${S}*${END}`;
 const USE_INLINE = [
   rx(`(?:^|[,.!] )[Oo]ttieni:?${S}*${ITEM_END}`),
   rx(`sputa fuori dal retro ${ITEM_END}`),
@@ -1122,7 +1190,7 @@ const cGive: Classifier = (t) => {
 };
 
 const SHOW = rx(
-  `${ADDR}mostri orgogliosamente di possedere (?<qty>${D}+)x (?<name>${DOT}+?) \\[(?<r>${RARITY})\\](?<u> \\[usabile\\])?${S}*${END}`
+  `${ADDR}mostri orgogliosamente di possedere (?<qty>${D}+)x (?<name>${DOT}+?) \\[(?<r>${RARITY})\\]${HASH_TAG}(?<u> \\[usabile\\])?${HASH_TAG}${S}*${END}`
 );
 
 const cShow: Classifier = (t) => {
@@ -1172,19 +1240,31 @@ const CLASSIFIERS: readonly Classifier[] = [
  * it, a caption that tells nothing (inventory_file).
  */
 export function classify(text: string, query: Query, file: string | null = null): Event {
-  if (INVENTORY_FILE.test(text))
-    return file === null
-      ? { type: 'miss', reply: 'inventory_file', command: '/esporta' }
-      : {
-          type: 'inventory',
-          filtered: false,
-          truncated: false,
-          items: inventoryFileItems(file),
-          exported: true,
-        };
+  if (INVENTORY_FILE.test(text)) {
+    if (file === null) return { type: 'miss', reply: 'inventory_file', command: '/esporta' };
+    const reading = inventoryFileReading(file);
+    return {
+      type: 'inventory',
+      filtered: false,
+      truncated: false,
+      items: reading.items,
+      ...unreadableField(reading),
+      exported: true,
+    };
+  }
   for (const c of CLASSIFIERS) {
     const ev = c(text, query);
     if (ev) return ev;
   }
   return { type: 'unknown' };
+}
+
+/**
+ * The lines of a reply `classify` read as an inventory that it skipped as unreadable (the
+ * event's `unreadable`), as written: the /esporta file's, under its caption, or a listing's.
+ */
+export function unreadableLines(text: string, query: Query, file: string | null = null): string[] {
+  if (INVENTORY_FILE.test(text)) return file === null ? [] : inventoryFileReading(file).unreadable;
+  const listing = listingLines(text, query);
+  return listing === null ? [] : inventoryReading(listing.lines).unreadable;
 }

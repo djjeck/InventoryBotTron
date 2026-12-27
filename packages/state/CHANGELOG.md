@@ -3,6 +3,16 @@
 The module's version follows its entry's API (`src/index.ts`), not any repository's releases
 (InventoryBotTron's CLAUDE.md, "Versions").
 
+## 0.2.1 (2026-12-27)
+
+- **A listing with lines the grammar could not read zeroes nothing** (issue #4). An inventory event
+  with `unreadable` lines (grammar 0.5.0) says nothing of the items it does not list, which those
+  lines may hold: `inventoryScope` gives null for it, as for a list cut short, so the state sets the
+  items it lists and leaves the others as they were, and `isWholeInventory` is false, the `/esporta`
+  file's included. A list of all the owner's Pakkomon is not one either. Until now an `/esporta`
+  file that the grammar stopped reading partway set every item after it to 0.
+- Imports `@inventorybottron/grammar` `^0.5.0`. No change to the API.
+
 ## 0.2.0 (2026-11-13)
 
 - **The state no longer resolves guesses; its reader does** (breaking). A drop whose item is a guess

@@ -119,6 +119,8 @@ everyone else the contract is the entry, `src/index.ts`:
 
 - `classify(text, query, file?)`, and the types of its events (`Event`, `EventType` and each
   event's);
+- `unreadableLines(text, query, file?)`: the lines of an inventory reply that `classify` skipped, as
+  written (an item whose tags it does not know), their number the event's `unreadable`;
 - `normalizeReply(text, known)`: the reply as `classify` reads it, the player titles of
   `known.titles` and the admin's "Sua Maestà" removed;
 - `resolveDrop(raw, known)`: the item of an adventure drop, from its `raw` narrative, as
@@ -157,7 +159,7 @@ by its phases: the wiki reads every export with this grammar.
 ## The state package
 
 `packages/state/`, the npm workspace package `@inventorybottron/state` and the library module
-`inventorybot-player-state` (`module.json`, imports `@inventorybottron/grammar` `^0.4.0`, by its
+`inventorybot-player-state` (`module.json`, imports `@inventorybottron/grammar` `^0.5.0`, by its
 entry only): the owner's state at InventoryBot, kept one reply at a time, for the wiki, which folds
 a whole export with it, and for the `inventorybot` module's state plugin, which keeps it live. Its
 entry, `src/index.ts`, is its contract:
@@ -201,8 +203,8 @@ of its player state are this package's.
 ## The inventorybot module
 
 `modules/inventorybot/`, the workspace package `@inventorybottron/inventorybot` and the module
-`inventorybot` (`module.json`, imports `@inventorybottron/grammar` `^0.4.0` and
-`@inventorybottron/state` `^0.2.0`), whose plugin entry `src/plugins/inventorybot.ts` offers the
+`inventorybot` (`module.json`, imports `@inventorybottron/grammar` `^0.5.0` and
+`@inventorybottron/state` `^0.2.1`), whose plugin entry `src/plugins/inventorybot.ts` offers the
 `inventorybot` parser: InventoryBot's answers to the owner's turns, on MegaBotTron1999's turn parser
 (its `docs/bot-os-api.md` §5), published as `inventorybot.turn` (`{ chat, outcome }`, the outcome's
 shape in `src/turn.ts`), with the turn parser's contract, `actions.sent` alone since
@@ -228,11 +230,15 @@ it answers); the group's other replies stay unpublished. The drops and the adven
 the turns' alone, never also a reply's event. Until 0.6.0 the replies the state read were one event,
 `inventorybot.reply`, with the grammar's event inside. The `/esporta` reply is read from the text
 file its message carries (MegaBotTron1999's `Inbound.document`, D82, the turn parser's
-`BotMessage.document`), since 0.4.1: a whole listing for the state, and its items learned as an
-inventory's; a file that came without its text (`skipped`) leaves the caption alone, which tells
-nothing, and is logged with why. The module's [README](modules/inventorybot/README.md) is its event
-surface: every event and its fields, and the catalogue of the bot's replies that refuse a command
-(their reason, and whether the grammar recognises each), and the command answers built on it.
+`BotMessage.document`): a whole listing for the state, and its items learned as an inventory's; a
+file that came without its text (`skipped`) leaves the caption alone, which tells nothing, and is
+logged with why. A listing or a file with lines the grammar could not read (`unreadable`, an item
+whose tags it does not know) is no whole listing: the state leaves the items it does not list alone,
+and the parser raises the notice `unreadable` for the owner, a warning, never for a message played
+back (the README, "Lines it could not read"). The module's [README](modules/inventorybot/README.md)
+is its event surface: every event and its fields, and the catalogue of the bot's replies that refuse
+a command (their reason, and whether the grammar recognises each), and the command answers built on
+it.
 
 - **Its events answer the owner's commands** (since 0.9.0, `src/answers.ts`; MegaBotTron1999's
   command answers, its #59 and D98, which need its 0.1.21): the manifest's `answers`, the turn

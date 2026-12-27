@@ -18,7 +18,12 @@
  * the grammar's specification, and the wiki's pipeline by its phases and files (`build.ts`): the
  * wiki (djjeck/inventorybot-wiki) reads every export with this grammar.
  */
-import { classify, INVENTORY_COMMANDS, INVENTORY_LIST_COMMANDS } from './classify.ts';
+import {
+  classify,
+  INVENTORY_COMMANDS,
+  INVENTORY_LIST_COMMANDS,
+  unreadableLines,
+} from './classify.ts';
 import { type DropKnowledge, type DropResolution, guessDropItem, resolveDrop } from './drops.ts';
 import {
   codePointLength,
@@ -82,6 +87,13 @@ export { classify, type DropKnowledge, type DropResolution, guessDropItem, resol
  * which take a filter, and `/collezioni`, `/inv2` and `/esporta`, which take none.
  */
 export { INVENTORY_COMMANDS, INVENTORY_LIST_COMMANDS };
+
+/**
+ * The lines of an inventory reply that `classify(text, query, file)` skipped, as written, their
+ * number its event's `unreadable` (docs/bot-protocol.md 6.8): item lines whose tags it does not
+ * know, for the caller to report a new format.
+ */
+export { unreadableLines };
 
 /**
  * Shaped items (docs/bot-protocol.md 2.6): the item a shaped item is (`unshaped`), its shape

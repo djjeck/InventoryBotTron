@@ -249,9 +249,10 @@ export function toStateEvent(s: State, e: BusEvent): StateEvent | undefined {
   return kind === undefined ? undefined : fromReply(s, e, kind);
 }
 
-/** Whether a reply lists the whole inventory: complete, and with no filter. */
+/** Whether a reply lists the whole inventory: complete, every line read, and with no filter. */
 function wholeListing(e: BusEvent): boolean {
   if (e.type !== replyEvent('inventory') || e['truncated'] === true) return false;
+  if (((e['unreadable'] as number | undefined) ?? 0) > 0) return false;
   const q = e['query'] as string | null | undefined;
   return (
     e['exported'] === true || queryArg(q, ...INVENTORY_COMMANDS, ...INVENTORY_LIST_COMMANDS) === ''

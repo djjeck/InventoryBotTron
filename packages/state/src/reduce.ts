@@ -12,6 +12,9 @@
  *                                      complete only as the one page, "pg 1/1")
  *   /inventario truncated, "M" filter,
  *   /collezioni truncated, /inv2 page,
+ *   any listing or /esporta file with
+ *   lines the grammar could not read
+ *   (`unreadable`),
  *   or with an unknown command         exact for listed items only
  *   /esamina "Ne hai N"                exact
  *   "ti manca X xK" (needs N)          exact: N-K

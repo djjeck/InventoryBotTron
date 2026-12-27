@@ -106,7 +106,7 @@ export function applyPakkomon(s: State, e: StateEvent): void {
     if (name !== null) held(name, d).came ??= { via: 'received', from: e.from, date: d };
   } else if (e.type === 'inventory') {
     const names = e.items.map((x) => pakkomonOf(x.name)).filter((n) => n !== null);
-    if (!e.filtered && !e.truncated) listed(names, d);
+    if (!e.filtered && !e.truncated && (e.unreadable ?? 0) === 0) listed(names, d);
     else for (const name of names) held(name, d);
   } else if (e.type === 'item_info' || e.type === 'show') {
     const name = pakkomonOf(e.item);

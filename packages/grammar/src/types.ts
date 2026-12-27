@@ -90,6 +90,11 @@ export interface InventoryEvent {
   filtered: boolean;
   truncated: boolean;
   items: ItemLine[];
+  /**
+   * The number of lines that hold an item the grammar could not read (a tag it does not know),
+   * skipped: `items` misses theirs. Absent when every line was read.
+   */
+  unreadable?: number;
   /** Present for the /esporta file: every item the player owns, whatever its command. */
   exported?: true;
 }

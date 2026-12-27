@@ -102,6 +102,13 @@ describe("the owner's Pakkomon", () => {
     ]);
     expect(one(later)?.gone).toStrictEqual({ via: 'unlisted', to: null, date: at(1) });
     expect(one(later, BRINA)?.stunned_until).toBeNull();
+    // A list with a line it could not read is not a list of all of them.
+    const unread = run([
+      dm({ type: 'pakkomon_ready', pakkomon: ZAMPA }, 0),
+      inventory([line(item(BRINA), 'X')], 1, '/inventario', { unreadable: 1 }),
+    ]);
+    expect(one(unread)?.gone).toBeNull();
+    expect(one(unread, BRINA)).toBeDefined();
   });
 
   it('what_uses_do_to_it', () => {

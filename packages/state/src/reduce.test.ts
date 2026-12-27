@@ -91,6 +91,16 @@ describe('the reducer', () => {
         run([base, inventory([line('una perla', 'R', 4)], 1, '/inventario', { truncated: true })])
       )
     ).toStrictEqual({ 'un sasso': 2, 'una perla': 4 });
+    // A listing or a file with lines the grammar could not read sets the items it lists, and
+    // leaves alone those it does not: an unread line may hold any of them.
+    for (const [query, o] of [
+      ['/inventario', { unreadable: 1 }],
+      ['/esporta', { exported: true, unreadable: 1 }],
+    ] as const)
+      expect(qty(run([base, inventory([line('una perla', 'R', 4)], 1, query, o)]))).toStrictEqual({
+        'un sasso': 2,
+        'una perla': 4,
+      });
     // The reader's rarities, when it gives them.
     expect(
       qty(run([base, inventory([], 1, '/inventario C')], { rarityOf: () => 'C' }))
